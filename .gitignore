@@ -1,9 +1,38 @@
+# Gradle and Android build output
 .gradle/
 **/build/
+**/out/
+**/bin/
+.kotlin/
+.externalNativeBuild/
+.cxx/
+
+# Local machine configuration and signing material
 local.properties
 *.keystore
 *.jks
 signing.properties
+keystore/
+app/keystore/
+
+# IDE and OS files
 .idea/
 *.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Generated Android packages and intermediates
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# Logs and crash dumps
+*.log
+*.hprof
+hs_err_pid*
+
+# Temporary captures
 captures/

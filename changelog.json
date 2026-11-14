@@ -1,0 +1,30 @@
+{
+  "description": "Lunera Lite 1.0.1 restores the original Lunera interface for the approved Lite features on Android 6.0+.",
+  "image": "",
+  "changelog": [
+    {
+      "title": "Original interface",
+      "items": [
+        "Restore the regular app UI for library, navigation, mini-player, player, queue, lyrics and settings.",
+        "Keep static custom backgrounds and theme colours.",
+        "Disable decorative motion and unused audio-effects processing."
+      ]
+    },
+    {
+      "title": "Lite playback",
+      "items": [
+        "Android 6.0+ / API 23 compatibility.",
+        "Removing Recents stops playback and removes its notification.",
+        "No app-provided notification X or playback-speed controls.",
+        "Manual library refresh; no scheduled scanner or update polling."
+      ]
+    },
+    {
+      "title": "Upgrade",
+      "items": [
+        "Migrate published 1.0.0 local data.",
+        "Retain the Lite package and signing identity, with versionCode 10001."
+      ]
+    }
+  ]
+}

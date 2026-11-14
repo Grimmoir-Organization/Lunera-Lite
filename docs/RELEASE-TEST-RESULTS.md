@@ -1,43 +1,30 @@
-# Lunera Lite 1.0.0 — build and test report
+# Lunera Lite 1.0.1 — build verification report
 
-Date: 6 November 2026 (India time).
+Date: 10 November 2026 (India time)
 
 ## Artifact
 
-- Package: `org.grimmoir.lunera.lite` (installs alongside regular Lunera).
-- Version: 1.0.0 / version code 10000.
-- Minimum: Android 6.0, API 23. Target/compile API 35.
-- APK: 58,166 bytes; no native ABI-specific libraries.
-- APK SHA-256: `40d6b20c66db943ddefdb833c42fd864736bd9a3fc6f0323a2526ed0729b2f33`.
-- Release signature verified with APK Signature Schemes v1, v2 and v3.
-- Signing certificate SHA-256: `583e9802ac8f8a46ea8c37512ba28a43350cddcaa72dba416daac02f20c509b8` (existing Lunera release key; credentials excluded).
+| Item | Result |
+|---|---|
+| Package | `org.grimmoir.lunera.lite` |
+| Version | `1.0.1` / version code `10001` |
+| Minimum Android | Android 6.0 / API 23 |
+| Target / compile SDK | 36 / 37 |
+| APK size | 63,563,019 bytes |
+| APK SHA-256 | `d57ce18097e8c4a77eb6d91681f671500cfedeb0f4ffed4bfd4ee91f52a8b551` |
+| Signing | APK Signature Scheme v1 and v2 verified |
+| Certificate SHA-256 | `583e9802ac8f8a46ea8c37512ba28a43350cddcaa72dba416daac02f20c509b8` |
+| Unit tests | 370 passed; 0 failures; 0 errors; 0 skipped |
+| APK ZIP integrity | Passed |
 
-## Results
+The signing certificate fingerprint matches the certificate used for the published 1.0.0 Lite APK, so the candidate retains the same app signing identity. Signing credentials are not included in this repository or source archive.
 
-| Verification | Result |
-| --- | --- |
-| JDK core regression checks | 33 passed |
-| Android 6 / API 23, x86_64 software emulator | 18 distinct integration checks verified |
-| Android 15 / API 35, x86_64 software emulator | 18 distinct integration checks verified |
-| Gradle debug APK, instrumentation APK and Android lint | Build successful; 0 lint errors, 18 non-blocking warnings |
-| APK signature and min/target SDK metadata | Verified |
+## Pending validation
 
-The warnings concern hardcoded English UI strings and Android's newer backup configuration recommendation. The public app source has no external runtime dependencies. The signed release was built with the supplied dependency-free SDK build script from the same Java sources and resources checked by Gradle; it is not the Gradle debug APK.
+The final 1.0.1 APK has **not** completed end-to-end emulator/device integration checks. Previous 1.0.0 emulator results do not validate this 1.0.1 APK. No physical ARM phone acceptance, real Bluetooth/headset accessory test, OEM background-policy test, battery-drain measurement or thermal test is claimed.
 
-The checks exercise actual framework playback, pause/seek/resume, saved positions, queue changes, media-session controls, background playback, a real one-minute background sleep timer, finish-song timer behaviour, timer cancellation, favourites, playlists, scanner filters, local lyrics and image handling, themes, and task dismissal. On both Android versions, task dismissal stopped playback, cancelled the timer and removed the app notification. Headphone-disconnect handling uses a simulated receiver invocation; no physical accessory was connected.
+The current APK also does not have complete 16 KB native ELF load alignment: `libmmkv.so` for `armeabi-v7a` and `x86` reports 4 KB load alignment. Do not advertise 16 KB page-size support for this candidate.
 
-API 23 completed a single full 18-check passing run. API 35 completed 16 passing checks in the broad run, followed by passing focused reruns of library scanning, folder exclusion and task/notification dismissal. The initial API 35 scanner fixture had not been created because raw external-storage access failed in the emulator; the rerun seeded audio through MediaStore. The notification check was changed to wait for Android's asynchronous cancellation to complete. The app APK did not change between those runs. Earlier fixture issues (an invalid ID3 header and an attempted protected system broadcast) were corrected in the test runner.
+## Release decision
 
-The Android 15 software emulator also experienced a System UI timeout during setup. These results establish the named application behaviours in the final runs, not the emulator's reliability or physical-device performance. Named passing checks are retained in `docs/verification/`.
-
-## Scope and limitations
-
-- Physical ARM phones, real Bluetooth/headset hardware, OEM battery restrictions, real battery drain and thermal behaviour were not measured.
-- Android versions other than API 23 and API 35 were not run. Do not interpret Android 6+ as every phone/version tested.
-- The audio integration fixture is generated PCM WAV; codec and embedded-tag coverage varies by format/device. Embedded ID3 USLT and local lyric override were exercised; other documented tag readers were not tested against a full real-world music corpus.
-- The update checker is implemented for the public Lunera-Lite latest-release endpoint; an end-to-end update to a newer published Lite version was not available to test.
-- Visual inspection of the library was performed on the Android 6 emulator. Generated test files shown in screenshots are not included in the APK.
-
-## Approved behaviour
-
-Custom backgrounds remain, with bounded image sizes. No playback speed, app-provided notification X action, decorative animations, scheduled rescans, background update polling, online lyrics or online artwork fetching are included. Removing Lite from Recents stops playback. See `docs/FEATURES.md` for the complete approved scope.
+This report documents a **verification candidate**, not a completed stable release. Keep the GitHub `v1.0.1` release as a draft or prerelease until the pending checks pass, then update this report and the release notes before marking it Latest.

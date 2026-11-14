@@ -1,0 +1,34 @@
+{
+  "ui/player/Player.kt": {
+    "unchanged": true,
+    "sha256": "d7e0c7db69c34f98e2e99a08c4f422c9e4d24abd004fea5b35cc0973be74262c"
+  },
+  "ui/player/FloatingMiniPlayer.kt": {
+    "unchanged": true,
+    "sha256": "410233ee4428bce255ab5ffcfc3f4c98007c1bfc576bdbb5fec6d5e70f8d29e8"
+  },
+  "ui/player/Queue.kt": {
+    "unchanged": true,
+    "sha256": "57e0581482c926f87c523bbdb2bbed8aca7eae1b8c4715c66e7aeb241b353a6a"
+  },
+  "ui/component/LuneraLyrics.kt": {
+    "unchanged": true,
+    "sha256": "d723fc487d87a698f388d8c40b9da25ad19ee970e373e4a40ea4c0f5b2ef4c37"
+  },
+  "ui/component/Lyrics.kt": {
+    "unchanged": true,
+    "sha256": "2fb7bc64148d1ac241657a08548a469a9ca2750d17ff17c6728033d79d36f0c2"
+  },
+  "ui/ios/component/IosTabBar.kt": {
+    "unchanged": true,
+    "sha256": "99f8e47f36e5df790f288baf01f73a9f63904bdf69c56dd5e2613379236564cd"
+  },
+  "ui/screens/library/LocalFoldersScreen.kt": {
+    "unchanged": true,
+    "sha256": "6b18793482c3c19243f16a3aed1803a5e0be247adaed4e2f36a7aebfea85613b"
+  },
+  "ui/screens/library/LocalPlaylistsScreen.kt": {
+    "unchanged": true,
+    "sha256": "bcb8046dac63a501eb9baea05a713e8da65eac908ac7f7cf43256c6d458470a9"
+  }
+}
