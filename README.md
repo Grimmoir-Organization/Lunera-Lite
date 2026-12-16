@@ -1,79 +1,49 @@
-<div align="center">
-<img src="assets/branding/lunera-logo.svg" width="112" height="112" alt="Lunera Lite logo">
-
 # Lunera Lite
 
-**Your local music, with Lunera's familiar interface.**
+**1.0.0 · Android 6.0 or later · Offline music player**
 
-Android 6.0+ · Local playback · GPL-3.0
+Lunera Lite is designed for phones with limited memory, starting with the Lenovo K3 Note. This is a signed test build. Android 6 device validation and battery measurements are still pending.
 
-[Download APK](https://github.com/Grimmoir-Organization/Lunera-Lite/releases) · [Regular Lunera](https://github.com/Grimmoir-Organization/Lunera) · [Report an issue](https://github.com/Grimmoir-Organization/Lunera-Lite/issues)
+## Listen
 
-A [Grimmoir Organization](https://github.com/Grimmoir-Organization) project.
-</div>
+1. Open Lunera Lite and grant access to local music.
+2. Tap a song to play it. Tap the mini player for artwork, seeking, shuffle, repeat and the queue.
+3. Open **Folders** to play a single folder. Under **More → Folders in All Songs**, clear any folders you want to hide from All Songs. They remain available in Folders.
+4. Long-press a song to change favourites, add it to a playlist or queue, or open its folder. **Find** scrolls to the first matching title or artist.
+5. Open **More** to rescan, locate the playing track, manage playlists, set a sleep timer or stop playback.
 
-## Version 1.0.1
+The library reads music indexed by Android MediaStore. An SD card must be mounted and indexed by Android. Files classified as non-music may be absent. A scan runs when the library activity is created or when requested. History contains the 200 most recently played distinct tracks. The last saved position can be resumed manually.
 
-Restores the original Lunera 1.8.3 interface for the selected Lite features. The original song rows, bottom navigation, floating mini-player, full player, lyrics, queue, folders, playlists and grouped settings are retained. Decorative motion is disabled.
+## Design
 
-This 1.0.1 build is a release candidate, not yet a final stable release. 370 release unit tests passed; final APK integration/device validation remains pending. See [verification status](WORK_STATUS.md) and the [test report](docs/RELEASE-TEST-RESULTS.md).
+The library, folder queues, in-list search, mini player and separate playback service follow [Lunera 2.1.10.2](https://github.com/Grimmoir-Organization/Lunera/tree/v2.1.10.2). The implementation uses Java and Android framework APIs. No external runtime libraries, native binaries, analytics, network access or periodically scheduled work are bundled.
 
-## Screenshots
+| Component | Responsibility |
+| --- | --- |
+| Library | Recycled song rows, navigation, playlists and player controls |
+| Songs | Off-main-thread MediaStore queries using version-specific columns |
+| Playback | One MediaPlayer, media session, audio focus, foreground controls and unplug handling |
+| Order | Queue boundaries, repeat and random selection |
+| Artwork | On-demand thumbnail loading with a separate API 29 path |
 
-<table><tr><th>Library</th><th>Player</th><th>Settings</th></tr><tr>
-<td><img src="assets/screenshots/lite-library.png" width="240" alt="Lunera Lite library"></td>
-<td><img src="assets/screenshots/lite-player.png" width="240" alt="Lunera Lite player"></td>
-<td><img src="assets/screenshots/lite-settings.png" width="240" alt="Lunera Lite settings"></td>
-</tr></table>
+Only the visible player refreshes progress, once a second during playback. The player manages the playback wake lock. Ordinary pause drops foreground status and schedules resource release after one minute. Artwork uses a sampled legacy album image or a system thumbnail. The library retains track metadata in memory. Battery use and memory consumption depend on the device and library size.
 
-## Selected features
+## Build and test
 
-- All songs, folders and subfolders, search, sorting, favourites, and editable playlists.
-- Focus the playing or last-played song; exclude folders and short audio; manual library rescan.
-- Play/pause, seek, previous/next, queue add/remove/reorder, shuffle and repeat.
-- Remember the last song, playback position and queue.
-- Background playback, notification/lock-screen controls, headset and Bluetooth media commands, headphone-disconnect pause.
-- Sleep timer: stop at the deadline, or finish the song playing when the deadline expires. Turn off appears only while a timer is active.
-- Embedded lyrics, local LRC/TXT import, synchronized display, lyric and timing editing.
-- Embedded album artwork and manually selected local artwork.
-- Light/dark/system themes, accent colours and static custom background images.
-- Manual in-app update checking against this repository's stable releases.
-
-Playback speed, pitch, EQ, crossfade, online music/lyrics/artwork discovery, animated backgrounds and decorative launch/icon/page animations are excluded or disabled in Lite. No periodic library scan or update worker is scheduled. Shared inherited source remains where needed to build the original interface; its presence does not expose additional online product features.
-
-## Playback lifecycle
-
-Switching apps or turning off the screen keeps music playing. Removing Lite from Recents stops playback, clears the timer and removes the foreground notification. Lite does not add a notification X button. Reopening remains usable and does not automatically restart stopped music.
-
-## Installation
-
-Download **Lunera-Lite-1.0.1.apk** from [Releases](https://github.com/Grimmoir-Organization/Lunera-Lite/releases). Android 6.0 / API 23 or newer is required. Grant audio permission and select music folders.
-
-Package: `org.grimmoir.lunera.lite`. Version: `1.0.1` / `10001`. It is separate from regular Lunera. Keep the installed Lite app when updating so its private data survives. Migration covers 1.0.0 music folders, favourites, playlists, imported lyrics, queue, position, theme/accent and custom background.
-
-## Build
-
-Use JDK 21, the included Gradle wrapper, SDK Platform 37.0 / Build Tools 37.0.0, and Platform 36 / Build Tools 36.0.0 for shared modules. Set `sdk.dir` in an untracked `local.properties`.
+Use Linux, Bash, OpenJDK 21, zip, Python 3, Android SDK Platform 36 and Build Tools 36.0.0. Set ANDROID_HOME to the SDK directory.
 
 ```sh
-./gradlew :app:assembleUniversalFossDebug
-./gradlew :app:testUniversalFossDebugUnitTest
+bash build.sh
+python3 tests/check.py
+javac -d build src/org/grimmoir/luneralite/Order.java tests/OrderTest.java
+java -ea -cp build org.grimmoir.luneralite.OrderTest
 ```
 
-For a signed release, keep the keystore at `app/keystore/release.keystore` and provide `STORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` through the environment:
+The unsigned output is build/unsigned.apk. To sign, set LITE_STORE and LITE_PASS_FILE to private absolute paths outside the repository, then run the build again. The signer expects a single-key keystore. Never commit credentials.
 
-```sh
-./gradlew :app:assembleUniversalFossRelease
-```
+- Package ID `org.grimmoir.luneralite`
+- Version code 1
+- Minimum API 23, target API 36
+- Signing certificate SHA-256 `1852c4a54629160756c218eff3ec3bb316667b8a2f3e4de25943909ec0491dc0`
 
-Do not commit signing material. Debug builds use a `.debug` package suffix and cannot update an installed release.
-
-The source ZIP includes the required Kotlin modules, Android resources, Gradle wrapper, database schemas, tests, licenses and documentation. SDKs, build outputs, caches, APKs, local configuration and signing secrets are excluded. The original interface needs its corresponding multi-module code and resources.
-
-## Release publishing
-
-See [docs/PUBLISHING.md](docs/PUBLISHING.md). Use tag `v1.0.1`, attach the signed APK, matching project ZIP, test report, checksums and `changelog.json`. GitHub also generates source archives from the tagged commit.
-
-## License and credits
-
-GNU General Public License v3.0. See [LICENSE](LICENSE), [NOTICE](NOTICE), [UPSTREAM_NOTICE](UPSTREAM_NOTICE), and module-specific notices. Based on [Convx](https://github.com/cosmictaserdev-creator/Convx) and regular Lunera. Original attribution is preserved.
+See [Validation](VALIDATION.md) for test coverage and the device checklist. Licensed under [GPL v3](LICENSE).

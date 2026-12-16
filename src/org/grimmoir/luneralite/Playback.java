@@ -1,0 +1,208 @@
+package org.grimmoir.luneralite;
+import android.app.*;
+import android.content.*;
+import android.media.*;
+import android.media.session.*;
+import android.os.*;
+import android.widget.Toast;
+import java.util.*;
+import static org.grimmoir.luneralite.Songs.Track;
+
+public final class Playback extends Service {
+    final class Link extends Binder { Playback get() { return Playback.this; } }
+    final Handler clock=new Handler(Looper.getMainLooper());
+    final Random random=new Random();
+    List<Track> queue=Collections.emptyList();
+    int index, repeat;
+    boolean shuffle, playing, ready, resumeOnGain;
+    Runnable changed;
+    SharedPreferences prefs;
+    MediaPlayer player;
+    AudioManager audio;
+    MediaSession session;
+    final Runnable timeout=()->stopAudio();
+    final Runnable idle=()->{ if (!playing && !resumeOnGain) stopAudio(); };
+    final BroadcastReceiver unplug=new BroadcastReceiver() {
+        public void onReceive(Context c,Intent i) { pause(false); }
+    };
+    final AudioManager.OnAudioFocusChangeListener focus=value->{
+        if (value==AudioManager.AUDIOFOCUS_GAIN) {
+            if (resumeOnGain) play();
+        } else if (value==AudioManager.AUDIOFOCUS_LOSS) pause(false);
+        else if (playing) pause(true);
+    };
+    @Override public IBinder onBind(Intent i) { return new Link(); }
+    @Override public void onCreate() {
+        super.onCreate();
+        prefs=getSharedPreferences("library",0);
+        audio=getSystemService(AudioManager.class);
+        session=new MediaSession(this,"Lunera Lite");
+        session.setCallback(new MediaSession.Callback() {
+            public void onPlay(){play();}
+            public void onPause(){pause(false);}
+            public void onSkipToNext(){step(1,false);}
+            public void onSkipToPrevious(){step(-1,false);}
+            public void onSeekTo(long ms){seek((int)ms);}
+            public void onStop(){stopAudio();}
+        });
+        IntentFilter f=new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
+        if (Build.VERSION.SDK_INT>=33) registerReceiver(unplug,f,Context.RECEIVER_EXPORTED);
+        else registerReceiver(unplug,f);
+    }
+    @Override public int onStartCommand(Intent i,int flags,int id) {
+        String action=i==null?null:i.getAction();
+        if (current()==null) {stopSelf();return START_NOT_STICKY;}
+        if ("toggle".equals(action)) toggle();
+        if ("next".equals(action)) step(1,false);
+        if ("previous".equals(action)) step(-1,false);
+        if ("stop".equals(action)) stopAudio();
+        return START_NOT_STICKY;
+    }
+    Track current(){ return queue.isEmpty()?null:queue.get(index); }
+    int position(){return ready?player.getCurrentPosition():0;}
+    int duration(){return ready?Math.max(0,player.getDuration()):0;}
+    void seek(int ms){if(ready) player.seekTo(ms);}
+    void update(){if(changed!=null) changed.run();}
+    void select(List<Track> tracks,int at) {
+        queue=new ArrayList<>(tracks);
+        index=at;
+        load(0);
+    }
+    void restore(List<Track> songs) {
+        if(current()!=null) return;
+        long id=prefs.getLong("last",-1);
+        for(int i=0;i<songs.size();i++) if(songs.get(i).id==id) {
+            queue=songs;index=i;update();break;
+        }
+    }
+    void step(int direction,boolean completed) {
+        int next=Order.next(index,queue.size(),direction,shuffle,repeat,completed,random);
+        if(next<0){stopAudio();prefs.edit().putInt("position",0).apply();return;}
+        index=next;
+        load(0);
+    }
+    void toggle(){if(playing || (player!=null&&!ready)) pause(false);else play();}
+    void play() {
+        if(current()==null || playing) return;
+        if(player==null) {
+            load(prefs.getLong("last",-1)==current().id?prefs.getInt("position",0):0);
+            return;
+        }
+        if(!ready) return;
+        resumeOnGain=false;
+        try {
+            startService(new Intent(this,Playback.class));
+            session.setActive(true);
+            playing=true;
+            publish();
+            if(audio.requestAudioFocus(focus,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN)
+                    !=AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                fail("Audio is in use. Try again.");return;
+            }
+            player.start();
+            clock.removeCallbacks(idle);
+            String key=Songs.key(current());
+            String[] previous=prefs.getString("history","").split(",");
+            StringBuilder history=new StringBuilder(key);
+            int count=1;
+            for(String item:previous) if(!item.isEmpty()&&!item.equals(key)&&count++<200) history.append(',').append(item);
+            prefs.edit().putString("history",history.toString()).apply();
+            save();update();
+        } catch(RuntimeException e){ fail("Playback interrupted. Tap play to retry."); }
+    }
+    void load(int offset) {
+        releasePlayer();
+        resumeOnGain=false;
+        try {
+            MediaPlayer p=player=new MediaPlayer();
+            p.setWakeMode(this,PowerManager.PARTIAL_WAKE_LOCK);
+            p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+            p.setOnErrorListener((mp,what,extra)->{if(mp==player)fail("Cannot decode this track.");return true;});
+            p.setOnCompletionListener(mp->{if(mp==player)step(1,true);});
+            p.setOnPreparedListener(mp->{
+                if(mp!=player)return;
+                ready=true;
+                if(offset>0 && offset<duration()) seek(offset);
+                play();
+            });
+            p.setDataSource(this,current().uri());
+            p.prepareAsync();
+            update();
+        } catch(Exception e){fail("Cannot open track. Check audio access and rescan.");}
+    }
+    void fail(String message) {
+        Toast.makeText(this,message,Toast.LENGTH_LONG).show();
+        stopAudio();
+    }
+    void save() {
+        if(ready) prefs.edit().putLong("last",current().id).putInt("position",position()).apply();
+    }
+    void pause(boolean transientLoss) {
+        resumeOnGain=transientLoss&&playing;
+        if(!ready){if(player!=null)stopAudio();return;}
+        if(playing) {player.pause(); playing=false; save();}
+        if(!resumeOnGain) audio.abandonAudioFocus(focus);
+        publish();
+        stopForeground(false);
+
+        clock.removeCallbacks(idle);
+        clock.postDelayed(idle,60000);
+        update();
+    }
+    void timer(int minutes) {
+        clock.removeCallbacks(timeout);
+        if(minutes>0) clock.postDelayed(timeout,minutes*60000L);
+    }
+    void releasePlayer() {
+        if(player!=null){player.release();player=null;}
+        ready=playing=false;
+    }
+    void clearAudio() {
+        clock.removeCallbacksAndMessages(null);
+        resumeOnGain=false;
+        audio.abandonAudioFocus(focus);
+        releasePlayer();
+        session.setActive(false);
+        stopForeground(true);
+        getSystemService(NotificationManager.class).cancel(7);
+
+    }
+    void stopAudio(){save();clearAudio();stopSelf();update();}
+    PendingIntent command(String action) {
+        return PendingIntent.getService(this,0,new Intent(this,Playback.class).setAction(action),PendingIntent.FLAG_IMMUTABLE);
+    }
+    void publish() {
+        Track t=current();
+        session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,t.title)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST,t.artist).putLong(MediaMetadata.METADATA_KEY_DURATION,duration()).build());
+        session.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY_PAUSE|
+                PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_SKIP_TO_NEXT|
+                PlaybackState.ACTION_SKIP_TO_PREVIOUS|PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_STOP)
+                .setState(playing?PlaybackState.STATE_PLAYING:PlaybackState.STATE_PAUSED,position(),playing?1:0).build());
+        NotificationManager nm=getSystemService(NotificationManager.class);
+        Notification.Builder b;
+        if(Build.VERSION.SDK_INT>=26) b=Channels.builder(this,nm);
+        else b=new Notification.Builder(this);
+        Notification n=b.setSmallIcon(android.R.drawable.ic_media_play)
+                .setContentTitle(t.title).setContentText(t.artist).setOnlyAlertOnce(true)
+                .setShowWhen(false).setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setContentIntent(PendingIntent.getActivity(this,0,new Intent(this,Library.class),PendingIntent.FLAG_IMMUTABLE))
+                .setDeleteIntent(command("stop"))
+                .addAction(android.R.drawable.ic_media_previous,"Previous",command("previous"))
+                .addAction(playing?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,
+                        playing?"Pause":"Play",command("toggle"))
+                .addAction(android.R.drawable.ic_media_next,"Next",command("next"))
+                .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0,1,2)).build();
+        if(playing){startForeground(7,n);}else nm.notify(7,n);
+    }
+    static final class Channels {
+        static Notification.Builder builder(Service s,NotificationManager nm) {
+            nm.createNotificationChannel(new NotificationChannel("audio","Playback",NotificationManager.IMPORTANCE_LOW));
+            return new Notification.Builder(s,"audio");
+        }
+    }
+    @Override public void onDestroy(){
+        save();clearAudio();unregisterReceiver(unplug);session.release();super.onDestroy();
+    }
+}

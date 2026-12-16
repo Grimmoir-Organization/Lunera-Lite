@@ -1,0 +1,39 @@
+package org.grimmoir.luneralite;
+import android.content.*;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.MediaStore;
+import java.io.File;
+import java.util.*;
+
+final class Songs {
+    static final class Track {
+        final long id, album;
+        final String title, artist, folder;
+        Track(long id, String title, String artist, String folder,long album) {
+            this.album=album;
+            this.id=id;
+            this.title=title==null?"Untitled":title;
+            this.artist=artist==null || artist.equals("<unknown>")?"Unknown artist":artist;
+            this.folder=folder;
+        }
+        Uri uri() { return ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,id); }
+    }
+    static List<Track> scan(ContentResolver resolver) {
+        boolean modern=Build.VERSION.SDK_INT>=29;
+        String[] columns={"_id","title","artist",modern?"relative_path":"_data","album_id"};
+        List<Track> songs=new ArrayList<>();
+        try (Cursor c=resolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                columns,"is_music!=0",null,"title COLLATE NOCASE ASC")) {
+            if (c==null) throw new IllegalStateException("Media storage is unavailable");
+            while (c.moveToNext()) {
+                String path=c.getString(3);
+                if (!modern && path!=null) path=new File(path).getParent();
+                songs.add(new Track(c.getLong(0),c.getString(1),c.getString(2),path==null?"Other":path,c.getLong(4)));
+            }
+        }
+        return songs;
+    }
+    static String key(Track t) { return Long.toString(t.id); }
+}
