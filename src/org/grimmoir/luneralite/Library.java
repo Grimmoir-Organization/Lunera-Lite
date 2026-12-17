@@ -363,7 +363,7 @@ public final class Library extends Activity {
         });
     }
     void menu(){
-        choose("Lunera Lite  1.0.1",new String[]{"Playlists","Focus playing song","Rescan music","Sleep timer","Stop playback","Folders in All Songs","Last crash report"},i->{
+        choose("Lunera Lite  1.0.0",new String[]{"Playlists","Focus playing song","Rescan music","Sleep timer","Stop playback","Folders in All Songs","Last crash report"},i->{
             if(i==0)switchTab(4);
             if(i==1 && audio!=null && audio.current()!=null){
                 long id=audio.current().id;showTab(0);

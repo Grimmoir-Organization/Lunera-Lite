@@ -15,7 +15,7 @@ jar cf "$out/code.jar" -C "$out/classes" .
 mkdir -p build
 "$tools/zipalign" -f 4 "$out/base.apk" build/unsigned.apk
 if [ -n "${LITE_STORE:-}" ]; then
- apk=build/Lunera-Lite-1.0.1.apk
+ apk=build/Lunera-Lite-1.0.0.apk
  "$tools/apksigner" sign --ks "$LITE_STORE" --ks-pass "file:$LITE_PASS_FILE" --v1-signing-enabled true --v2-signing-enabled true --out "$apk" build/unsigned.apk
  "$tools/apksigner" verify --min-sdk-version 23 --verbose --print-certs "$apk"
 fi
