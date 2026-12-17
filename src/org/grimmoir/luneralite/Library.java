@@ -727,9 +727,10 @@ public final class Library extends Activity {
         });
         field.setOnEditorActionListener((v,i,e)->{d.dismiss();return true;});
         d.setContentView(search);Window w=d.getWindow();w.setWindowAnimations(0);w.setBackgroundDrawable(new ColorDrawable(0));
-        w.setGravity(Gravity.TOP);w.setDimAmount(0);w.setLayout(getResources().getDisplayMetrics().widthPixels-dp(24),-2);
+        w.setStatusBarColor(Color.TRANSPARENT);w.setGravity(Gravity.TOP);w.setDimAmount(0);w.setLayout(getResources().getDisplayMetrics().widthPixels-dp(24),-2);
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
-        d.setCanceledOnTouchOutside(true);d.setOnDismissListener(x->{hit=-1;rows.notifyDataSetChanged();});
+        d.setCanceledOnTouchOutside(true);floats.setVisibility(View.GONE);
+        d.setOnDismissListener(x->{hit=-1;floats.setVisibility(groupsOpen()||visible.isEmpty()?View.GONE:View.VISIBLE);rows.notifyDataSetChanged();});
         field.requestFocus();d.show();
     }
     void confirm(String title,String message,String positive,Runnable run){
@@ -759,10 +760,10 @@ public final class Library extends Activity {
         Dialog d=new Dialog(this,android.R.style.Theme_Material_NoActionBar);dialogs.add(d);
         LinearLayout b=box(false);b.setBackground(shape(CARD,20));b.setPadding(dp(7),dp(6),dp(7),dp(6));
         ScrollView scroll=new ScrollView(this);scroll.addView(b);d.setContentView(scroll);
-        Window w=d.getWindow();w.setBackgroundDrawable(new ColorDrawable(0));w.setDimAmount(.25f);
+        Window w=d.getWindow();w.setBackgroundDrawable(new ColorDrawable(0));w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.24f);
         w.setWindowAnimations(0);w.setGravity(Gravity.TOP|Gravity.END);
         WindowManager.LayoutParams lp=w.getAttributes();lp.x=dp(15);int[] pos=new int[2];anchor.getLocationOnScreen(pos);
-        lp.y=Math.max(dp(12),pos[1]-dp(262));w.setAttributes(lp);
+        lp.y=Math.max(dp(52),pos[1]-dp(255));w.setAttributes(lp);
         w.setLayout(Math.min(dp(232),getResources().getDisplayMetrics().widthPixels-dp(32)),-2);
         d.setCanceledOnTouchOutside(true);
         action(b,d,"Play speed & pitch",Glyph.SORT,this::tempo);
@@ -1021,7 +1022,7 @@ public final class Library extends Activity {
         Page(String title){
             host.setGravity(Gravity.TOP);host.setPadding(dp(16),dp(8),dp(16),dp(8));
             LinearLayout h=box(true);h.addView(circle("Back",Glyph.BACK,dialog::dismiss));host.addView(h);
-            sc.addView(body);fill(host,sc);
+            sc.setVerticalScrollBarEnabled(false);sc.addView(body);fill(host,sc);
             TextView name=label(title,title.length()>19?23:31,FG);
             name.setMinHeight(dp(62));body.addView(name);
         }
@@ -1364,6 +1365,7 @@ public final class Library extends Activity {
         }catch(RuntimeException e){toast("Equalizer unavailable for this track");}
     }
     String lyricKey;
+    TextView lyricView; Runnable lyricFollow;
     void lyrics(){
         if(audio==null||audio.current()==null)return;
         Track track=audio.current();lyricKey="lyrics:"+track.id;
@@ -1375,9 +1377,40 @@ public final class Library extends Activity {
             d.dismiss();document(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"),54);
         }));
         if(!value.isEmpty())b.addView(button("Remove lyrics",16,()->{prefs.edit().remove(lyricKey).apply();d.dismiss();}));
-        TextView lines=label(value.isEmpty()?"Choose local lyrics for this song":value,22,FG);
+        LyricLines parsed=new LyricLines(value);
+        TextView lines=label(value.isEmpty()?"Choose local lyrics for this song":parsed.text,22,parsed.offsets.isEmpty()?FG:MUTED);
         lines.setSingleLine(false);lines.setLineSpacing(dp(9),1);b.addView(lines);
         d.show();
+        if(parsed.offsets.isEmpty())return;
+        lines.setText(parsed.text,TextView.BufferType.SPANNABLE);
+        android.text.Spannable text=(android.text.Spannable)lines.getText();
+        android.text.style.ForegroundColorSpan accent=new android.text.style.ForegroundColorSpan(FG);
+        long[] manual={0};
+        page.sc.setOnTouchListener((v,event)->{manual[0]=SystemClock.uptimeMillis()+6000;return false;});
+        Runnable follow=new Runnable(){
+            int previous=-2;
+            public void run(){
+                if(!d.isShowing()||isDestroyed())return;
+                if(audio==null||audio.current()==null||audio.current().id!=track.id){d.dismiss();return;}
+                if(resumed&&lines.getLayout()!=null){
+                    int offset=parsed.lineAt(audio.position());
+                    if(offset!=previous){
+                        text.removeSpan(accent);previous=offset;
+                        if(offset>=0){
+                            text.setSpan(accent,offset,parsed.text.indexOf('\n',offset),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                            if(SystemClock.uptimeMillis()>manual[0]){
+                                int y=lines.getLayout().getLineTop(lines.getLayout().getLineForOffset(offset));
+                                page.sc.scrollTo(0,Math.max(0,lines.getTop()+y-page.sc.getHeight()/3));
+                            }
+                        }
+                    }
+                }
+                if(resumed)lines.postDelayed(this,audio.playing?350:1000);
+            }
+        };
+        lyricView=lines;lyricFollow=follow;
+        d.setOnDismissListener(x->{lines.removeCallbacks(follow);if(lyricView==lines){lyricView=null;lyricFollow=null;}});
+        lines.post(follow);
     }
     void backgroundOptions(){
         LinearLayout body=box(false);Dialog d=sheet("Appearance",body);
@@ -1468,10 +1501,10 @@ public final class Library extends Activity {
         if(!bar.isPressed())elapsed.setText(time(pos));end.setText(time(length));
         if(audio.playing)bar.postDelayed(pulse,1500);
     }
-    @Override protected void onResume(){super.onResume();opened=SystemClock.elapsedRealtime();resumed=true;if(needsRefresh){needsRefresh=false;refresh();}else updatePlayer();}
+    @Override protected void onResume(){super.onResume();opened=SystemClock.elapsedRealtime();resumed=true;if(lyricView!=null){lyricView.removeCallbacks(lyricFollow);lyricView.post(lyricFollow);}if(needsRefresh){needsRefresh=false;refresh();}else updatePlayer();}
     @Override protected void onPause(){
         if(opened!=0){prefs.edit().putLong("openMs",prefs.getLong("openMs",0)+SystemClock.elapsedRealtime()-opened).apply();opened=0;}
-        resumed=false;if(bar!=null)bar.removeCallbacks(pulse);if(audio!=null)audio.save();super.onPause();}
+        resumed=false;if(lyricView!=null)lyricView.removeCallbacks(lyricFollow);if(bar!=null)bar.removeCallbacks(pulse);if(audio!=null)audio.save();super.onPause();}
     @Override protected void onDestroy(){
         for(Dialog d:new ArrayList<>(dialogs))d.dismiss();
         if(full!=null)full.dismiss();

@@ -2,7 +2,7 @@
 set -euo pipefail
 pkg=org.grimmoir.luneralite
 cp Lunera-Lite-1.0.0.apk /tmp/lite.apk
-echo "f7cd800c579ae6c84b8e2941dd8967c75cad41ffda26398cbd2f3f826c914dbc  /tmp/lite.apk" | sha256sum -c -
+echo "2a7e8063c47719d5db7878f1a7f043c628a9732a43fa52dbd2805fb4ec03f1f5  /tmp/lite.apk" | sha256sum -c -
 curl -fsSL https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.0.0-build.5/Lunera-Lite-1.0.0.apk -o /tmp/old.apk
 echo "8cd6574789ed69cee6de1fc63000f2ed6f92b543308adae08f69d91bbef77b35  /tmp/old.apk" | sha256sum -c -
 shot(){ echo "SNAP-$1"; adb exec-out screencap -p | base64 -w 3000; echo "END-$1"; }
@@ -141,6 +141,7 @@ tap Settings
 tap Appearance
 tap "Custom image background"
 tap "Custom image background"
+pick_fixture(){
 sleep 2
 adb shell uiautomator dump /sdcard/view.xml
 adb exec-out cat /sdcard/view.xml > /tmp/picker.xml
@@ -157,6 +158,8 @@ PY
 )
 adb shell input tap "$x" "$y"
 sleep 2
+}
+pick_fixture
 tap Rotate
 tap Apply
 sleep 1
@@ -172,4 +175,25 @@ tap Appearance
 tap "Custom image background"
 tap "Reset background"
 adb logcat -d -b crash
+if adb logcat -d -b crash | grep -q "FATAL EXCEPTION"; then exit 1; fi
+tap Folders
+tap Music
+tap "Edit banner"
+tap "Choose photo"
+pick_fixture
+tap "Edit banner"
+adb shell uiautomator dump /sdcard/view.xml
+adb exec-out cat /sdcard/view.xml > /tmp/banner.xml
+grep -q "Change photo" /tmp/banner.xml
+tap "Restore automatic banner"
+back
+tap Songs
+tap Settings
+tap Appearance
+tap "Themes & colors"
+tap Dark
+sleep 2
+tap "Open player"
+shot dark
+back
 if adb logcat -d -b crash | grep -q "FATAL EXCEPTION"; then exit 1; fi
