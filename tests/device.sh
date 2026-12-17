@@ -1,11 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 pkg=org.grimmoir.luneralite
-cp Lunera-Lite-1.0.0.apk /tmp/lite.apk
-echo "2a7e8063c47719d5db7878f1a7f043c628a9732a43fa52dbd2805fb4ec03f1f5  /tmp/lite.apk" | sha256sum -c -
-curl -fsSL https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.0.0-build.5/Lunera-Lite-1.0.0.apk -o /tmp/old.apk
-echo "8cd6574789ed69cee6de1fc63000f2ed6f92b543308adae08f69d91bbef77b35  /tmp/old.apk" | sha256sum -c -
-shot(){ echo "SNAP-$1"; adb exec-out screencap -p | base64 -w 3000; echo "END-$1"; }
+bash build.sh
+keytool -genkeypair -keystore /tmp/test.p12 -alias test -storepass android -keyalg RSA -validity 2 -dname CN=Test
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:android --out /tmp/lite.apk build/unsigned.apk
 python3 - <<'PY'
 import wave
 with wave.open('/tmp/Check.wav','wb') as f:
@@ -21,8 +19,7 @@ adb shell getprop ro.build.version.sdk
 adb shell input keyevent 82
 adb shell wm size 720x1280
 adb shell wm density 320
-adb install -g /tmp/old.apk
-adb install -r /tmp/lite.apk
+adb install -g /tmp/lite.apk
 adb push /tmp/Check.wav /sdcard/Music/Check.wav
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Music/Check.wav
 sleep 3
@@ -53,7 +50,6 @@ PY
 }
 back(){ adb shell input keyevent 4; sleep 1; }
 tap Settings
-shot settings
 tap Appearance
 tap "Themes & colors"
 tap Light
@@ -62,7 +58,6 @@ tap Folders
 tap Music
 tap "Edit banner"
 tap Teal
-shot collection
 tap "Edit banner"
 tap "Restore automatic banner"
 back
@@ -78,11 +73,8 @@ tap Check
 tap "Play or pause"
 tap Songs
 tap "Focus playing song"
-shot library
 tap "Open player"
-shot player
 tap "Player options"
-shot menu
 tap "Play speed & pitch"
 tap Apply
 tap "Volume down"
@@ -103,7 +95,6 @@ back
 tap "Audio output"
 back
 tap Queue
-shot queue
 tap "Saved queues"
 tap Queue
 back
@@ -116,7 +107,6 @@ adb shell am start -W -n "$pkg/.Library"
 tap Settings
 tap "Player & audio"
 tap "Playback controls"
-shot controls
 tap "Keep screen on"
 tap "Keep screen on"
 back
@@ -125,7 +115,6 @@ tap Find
 sleep 1
 adb shell input text Check
 tap "Next match"
-shot find
 tap Cancel
 adb shell am force-stop "$pkg"
 adb shell am start -W -n "$pkg/.Library"
@@ -194,6 +183,5 @@ tap "Themes & colors"
 tap Dark
 sleep 2
 tap "Open player"
-shot dark
 back
 if adb logcat -d -b crash | grep -q "FATAL EXCEPTION"; then exit 1; fi

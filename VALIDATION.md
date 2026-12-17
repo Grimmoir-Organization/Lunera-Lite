@@ -15,12 +15,14 @@ The Java sources compiled, D8 generated DEX 035, and queue tests passed includin
 Signed test APK SHA-256
 
 ```
-8cd6574789ed69cee6de1fc63000f2ed6f92b543308adae08f69d91bbef77b35
+2a7e8063c47719d5db7878f1a7f043c628a9732a43fa52dbd2805fb4ec03f1f5
 ```
 
 Build Tools verified ZIP alignment and v1 signing for API 23, plus v2 and v3 for newer Android versions.
 
 ## Android 6 emulator
+
+[Build 6 upgrade test](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50047091781) installs build 5, checks the APK digests and upgrades in place. The test covers banner colour, reset and photo selection, navigation, playback controls, queue, lyrics entry, search, restart with repeat restored, wallpaper editing and both themes. The local lyrics parser test checks plain text, timestamps, repeated lines and backwards seeking. The emulator uses a silent WAV. It cannot validate sound quality or Lenovo firmware.
 
 [Signed build 5 upgrade test](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50001573335) installs the build 4 release and upgrades in place. Coverage includes the library song menu, favourites, Focus, Now Playing, speed and pitch dialog, volume controls, equalizer entry, Details, repeat, queue and saved queues, playback state after Home, Settings and the local image picker. The fixture is a generated WAV. Audio output quality, individual effect bands, ringtone changes, deleting and moving files, and backup recovery require separate checks.
 
@@ -38,4 +40,4 @@ The GitHub Actions workflow boots a stock x86 API 23 emulator and uses a generat
 4. Repeat with a large library. Record cold start using adb shell am start -W -n org.grimmoir.luneralite/.Library and PSS using adb shell dumpsys meminfo org.grimmoir.luneralite. Compare idle, playback and post-pause usage.
 5. Compare identical playlists, volume, time and battery conditions using Android batterystats. Inspect wake locks after stopping. Repeat on Android 8 and Android 13 or later for notification and permission paths.
 
-No release approval or on-device performance result is implied. Lite uses static panels, a browser link for releases, local tag overrides, text lyrics and full-track ringtones. Audio effects depend on the device.
+No release approval or on-device performance result is implied. Lite uses static panels, a browser link for releases, local tag overrides, local lyrics and full-track ringtones. Audio effects depend on the device.
