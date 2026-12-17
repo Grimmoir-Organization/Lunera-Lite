@@ -12,8 +12,8 @@ import java.util.concurrent.*;
 import static org.grimmoir.luneralite.Songs.Track;
 
 public final class Library extends Activity {
-    static final int INK=0xff111117, PANEL=0xff22222d, PINK=0xffff6386, MUTED=0xffb4b4c5;
-    static final String[] TABS={"Songs","Folders","Favourites","History"};
+    static final int INK=0xff101017, PANEL=0xff282433, PINK=0xffff7192, MUTED=0xffb4b4c5;
+    static final String[] TABS={"Songs","Folders","Favourites","History","Playlists"};
     final ExecutorService worker=Executors.newSingleThreadExecutor();
     final List<Track> visible=new ArrayList<>();
     List<Track> songs=Collections.emptyList();
@@ -21,8 +21,12 @@ public final class Library extends Activity {
     final Rows rows=new Rows();
     SharedPreferences prefs;
     Playback audio;
+    final List<String> groups=new ArrayList<>();
+    LinearLayout player;
+    TextView back;
+    boolean groupsOpen(){return (tab==1&&folder==null)||(tab==4&&playlist==null);}
     TextView title, mini, toggle, status, fullTitle, fullButton, elapsed;
-    TextView[] tabs=new TextView[4];
+    TextView[] tabs=new TextView[5];
     ListView list;
     SeekBar bar;
     Dialog full;
@@ -71,7 +75,10 @@ public final class Library extends Activity {
             audio.restore(songs);
             refresh();
         }
-        public void onServiceDisconnected(ComponentName n){audio=null;}
+        public void onServiceDisconnected(ComponentName n){
+            if(full!=null)full.dismiss();
+            audio=null;player.setVisibility(View.GONE);
+        }
     };
     int dp(int n){return Math.round(getResources().getDisplayMetrics().density*n);}
     LinearLayout box(boolean row){
@@ -99,11 +106,34 @@ public final class Library extends Activity {
     }
     TextView button(String s,int size,Runnable click){
         TextView v=label(s,size,PINK);v.setGravity(Gravity.CENTER);
-        v.setMinHeight(dp(48));v.setMinWidth(dp(44));v.setOnClickListener(x->click.run());
+        v.setMinHeight(dp(48));v.setMinWidth(dp(44));v.setOnClickListener(x->{
+            Diagnostics.action=s;
+            click.run();
+        });
         android.util.TypedValue value=new android.util.TypedValue();
         getTheme().resolveAttribute(android.R.attr.selectableItemBackground,value,true);
         v.setBackgroundResource(value.resourceId);
         return v;
+    }
+    void icon(TextView view,int kind,int color){
+        view.setText("");
+        view.setPadding(dp(12),0,dp(12),0);
+        view.setCompoundDrawables(new Glyph(kind,color,dp(24)),null,null,null);
+    }
+    TextView tool(String name,int kind,Runnable click){
+        TextView view=button(name,15,click);
+        view.setContentDescription(name);icon(view,kind,0xffffffff);return view;
+    }
+    void report(){
+        try(java.io.BufferedReader in=new java.io.BufferedReader(new java.io.InputStreamReader(openFileInput(Diagnostics.FILE)))){
+            StringBuilder data=new StringBuilder();
+            for(String line;(line=in.readLine())!=null;)data.append(line).append('\n');
+            new AlertDialog.Builder(this).setTitle("Last crash on this phone").setMessage(data.toString())
+                .setPositiveButton("Copy",(d,i)->{
+                    android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Lunera Lite",data.toString()));toast("Report copied");
+                }).setNegativeButton("Close",null).setNeutralButton("Delete",(d,i)->deleteFile(Diagnostics.FILE)).show();
+        }catch(java.io.IOException e){toast("No saved crash report");}
     }
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
     @Override public void onCreate(Bundle state){
@@ -113,31 +143,55 @@ public final class Library extends Activity {
         root.setPadding(dp(10),dp(12),dp(10),dp(6));
         root.setFitsSystemWindows(true);
         LinearLayout top=box(true);
-        fill(top,label("Lunera Lite",24,0xffffffff));
-        top.addView(button("Find",15,this::find));
-        top.addView(button("More",15,this::menu));
+        ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.moon);
+        top.addView(logo,dp(34),dp(34));
+        fill(top,label("Lunera Lite",21,0xffffffff));
+        top.addView(tool("Find",Glyph.FIND,this::find));
+        top.addView(tool("More",Glyph.MORE,this::menu));
         root.addView(top);
-        title=label("All songs",18,0xffffffff);root.addView(title);
-        status=button("Reading music…",14,this::access);root.addView(status);
+        LinearLayout heading=box(true);
+        back=tool("Back",Glyph.BACK,this::onBackPressed);heading.addView(back);
+        title=label("All songs",25,0xffffffff);title.setMinHeight(dp(58));fill(heading,title);
+        root.addView(heading);
+        status=button("Reading music…",14,()->{
+            if(tab==4)playlists(null);else access();
+        });root.addView(status);
         list=new ListView(this);list.setDivider(null);list.setAdapter(rows);
-        list.setOnItemClickListener((p,v,i,id)->{if(audio!=null)audio.select(visible,i);});
-        list.setOnItemLongClickListener((p,v,i,id)->{options(visible.get(i));return true;});
+        list.setOnItemClickListener((p,v,i,id)->{
+            if(i<0||i>=rows.getCount())return;
+            Diagnostics.action="Open "+TABS[tab]+" item";
+            if(groupsOpen()){
+                if(tab==1)folder=groups.get(i);else playlist=groups.get(i);
+                refresh();list.setSelection(0);
+            }else if(audio!=null)audio.select(visible,i);
+            else toast("Player is starting");
+        });
+        list.setOnItemLongClickListener((p,v,i,id)->{
+            if(!groupsOpen() && i>=0 && i<visible.size())options(visible.get(i));return true;
+        });
         fill(root,list);
-        LinearLayout player=box(true);panel(player);
+        player=box(true);panel(player);player.setVisibility(View.GONE);
+        player.setPadding(dp(8),dp(4),dp(4),dp(4));
+        ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.moon);player.addView(mark,dp(34),dp(34));
         mini=label("Choose a song",15,0xffffffff);mini.setMinHeight(dp(60));
-        mini.setOnClickListener(v->openPlayer());fill(player,mini);
-        toggle=button("▶",20,()->{if(audio!=null)audio.toggle();});
+        mini.setContentDescription("Open player");mini.setOnClickListener(v->openPlayer());fill(player,mini);
+        toggle=tool("Play or pause",Glyph.PLAY,()->{if(audio!=null)audio.toggle();});
         toggle.setContentDescription("Play or pause");player.addView(toggle);
-        player.addView(button("Next",15,()->{if(audio!=null)audio.step(1,false);}));
+        player.addView(tool("Next",Glyph.NEXT,()->{if(audio!=null)audio.step(1,false);}));
         root.addView(player);
         LinearLayout nav=box(true);
-        for(int i=0;i<4;i++){
+        nav.setPadding(0,dp(6),0,dp(2));
+        for(int i=0;i<5;i++){
             final int k=i;
-            tabs[i]=button(TABS[i],12,()->switchTab(k));
-            tabs[i].setPadding(0,0,0,0);fill(nav,tabs[i]);
+            tabs[i]=button(TABS[i],11,()->switchTab(k));
+            tabs[i].setSingleLine();tabs[i].setPadding(0,dp(6),0,dp(5));tabs[i].setCompoundDrawablePadding(dp(4));fill(nav,tabs[i]);
         }
         root.addView(nav);setContentView(root);
         bound=bindService(new Intent(this,Playback.class),connection,BIND_AUTO_CREATE);
+        if(state!=null){
+            tab=state.getInt("tab");folder=state.getString("folder");playlist=state.getString("playlist");
+        }
+        if(getFileStreamPath(Diagnostics.FILE).exists())top.addView(tool("Crash report",Glyph.LIST,this::report));
         access();
     }
     String permission(){return Build.VERSION.SDK_INT>=33?"android.permission.READ_MEDIA_AUDIO":"android.permission.READ_EXTERNAL_STORAGE";}
@@ -179,20 +233,30 @@ public final class Library extends Activity {
         }).setNegativeButton("Cancel",null).show();
     }
     interface TextInput {void run(String value);}
-    void switchTab(int k){
-        if(k==1){
-            TreeSet<String> paths=new TreeSet<>();
-            for(Track t:songs)paths.add(t.folder);
-            String[] a=paths.toArray(new String[0]);
-            if(a.length==0){toast("No folders found");return;}
-            choose("Music folders",a,i->{folder=a[i];showTab(1);});
-        }else showTab(k);
+    @Override protected void onSaveInstanceState(Bundle out){
+        super.onSaveInstanceState(out);
+        out.putInt("tab",tab);out.putString("folder",folder);out.putString("playlist",playlist);
     }
-    void showTab(int k){tab=k;playlist=null;refresh();list.setSelection(0);}
+    @Override public void onBackPressed(){
+        if(folder!=null || playlist!=null)switchTab(tab);
+        else if(tab!=0)switchTab(0);
+        else super.onBackPressed();
+    }
+    void switchTab(int k){folder=null;showTab(k);}
+    void showTab(int k){tab=k;if(k!=1)folder=null;playlist=null;refresh();list.setSelection(0);}
+    String shortPath(String value){
+        String name=new java.io.File(value).getName();return name.isEmpty()?value:name;
+    }
     void refresh(){
-        visible.clear();
+        visible.clear();groups.clear();
+        if(groupsOpen()){
+            TreeSet<String> keys=new TreeSet<>();
+            if(tab==1){for(Track t:songs)keys.add(t.folder);}
+            else for(String key:prefs.getAll().keySet())if(key.startsWith("list:"))keys.add(key.substring(5));
+            groups.addAll(keys);
+        }
         Set<String> fav=prefs.getStringSet("fav",Collections.emptySet());
-        if(tab==3 || playlist!=null){
+        if(groupsOpen()){ /* rows use group names */ }else if(tab==3 || playlist!=null){
             for(String key:prefs.getString(playlist==null?"history":"list:"+playlist,"").split(",")){
                 Track t=lookup.get(key);if(t!=null)visible.add(t);
             }
@@ -201,11 +265,23 @@ public final class Library extends Activity {
             for(Track t:songs)if(!excluded.contains(t.folder))visible.add(t);
         }
         else for(Track t:songs)if(tab==1?t.folder.equals(folder):fav.contains(Songs.key(t)))visible.add(t);
-        title.setText((playlist!=null?playlist:tab==1?folder:tab==0?"All songs":TABS[tab])+"  ·  "+visible.size());
-        for(int i=0;i<4;i++)tabs[i].setTextColor(tab==i&&playlist==null?PINK:MUTED);
+        String heading=playlist!=null?playlist:folder!=null?shortPath(folder):tab==0?"All songs":TABS[tab];
+        title.setText(heading+"  ·  "+rows.getCount());
+        back.setVisibility(playlist!=null||folder!=null?View.VISIBLE:View.GONE);
+        int[] icons={Glyph.SONG,Glyph.FOLDER,Glyph.FAV,Glyph.CLOCK,Glyph.LIST};
+        for(int i=0;i<5;i++){
+            int color=tab==i?PINK:MUTED;
+            tabs[i].setTextColor(color);
+            tabs[i].setSelected(tab==i);
+            tabs[i].setCompoundDrawables(null,new Glyph(icons[i],color,dp(21)),null,null);
+        }
         if(!scanning){
-            status.setVisibility(visible.isEmpty()?View.VISIBLE:View.GONE);
-            status.setText(songs.isEmpty()?"No music found • Tap to scan":"Nothing here yet");
+            boolean create=tab==4 && playlist==null;
+            status.setVisibility(rows.getCount()==0||create?View.VISIBLE:View.GONE);
+            status.setText(create?"+  New playlist":songs.isEmpty()?"Allow access or rescan music":
+                tab==2?"Long-press a song to add favourites":tab==3?"Play a song to start your history":
+                tab==4?"Long-press a song to add it here":"No songs here • Rescan");
+            status.setEnabled(create||songs.isEmpty()||tab<2);
         }
         updatePlayer();
     }
@@ -213,7 +289,9 @@ public final class Library extends Activity {
         rows.notifyDataSetChanged();
         if(audio==null || audio.current()==null)return;
         Track t=audio.current();
-        mini.setText(t.title+"  ·  "+t.artist);toggle.setText(audio.playing?"Ⅱ":"▶");
+        player.setVisibility(View.VISIBLE);
+        mini.setText(t.title+"  ·  "+t.artist);
+        icon(toggle,audio.playing?Glyph.PAUSE:Glyph.PLAY,PINK);
         if(full!=null && full.isShowing()){
             loadCover(t);
             fullTitle.setText(t.title+"\n"+t.artist);
@@ -222,6 +300,11 @@ public final class Library extends Activity {
     }
     void find(){
         input("Find in this list",q->{
+            if(groupsOpen()){
+                for(int j=0;j<groups.size();j++)if(groups.get(j).toLowerCase(Locale.ROOT).contains(q.toLowerCase(Locale.ROOT))){
+                    list.setSelection(j);return;
+                }
+            }
             for(int i=0;i<visible.size();i++){
                 Track t=visible.get(i);
                 if((t.title+" "+t.artist).toLowerCase(Locale.ROOT).contains(q.toLowerCase(Locale.ROOT))){
@@ -261,21 +344,22 @@ public final class Library extends Activity {
         choose("Playlists",names.toArray(new String[0]),i->{
             if(i==0)input("Playlist name",name->{
                 if(key!=null)editList(name,key,true);
-                else {if(!prefs.contains("list:"+name))prefs.edit().putString("list:"+name,"").apply();playlist=name;refresh();}
+                else {if(!prefs.contains("list:"+name))prefs.edit().putString("list:"+name,"").apply();tab=4;folder=null;playlist=name;refresh();}
             });
             else if(key!=null)editList(names.get(i),key,true);
-            else {playlist=names.get(i);refresh();}
+            else {tab=4;folder=null;playlist=names.get(i);refresh();}
         });
     }
     void menu(){
-        choose("Lunera Lite  1.0.0",new String[]{"Playlists","Focus playing song","Rescan music","Sleep timer","Stop playback","Folders in All Songs"},i->{
-            if(i==0)playlists(null);
+        choose("Lunera Lite  1.0.1",new String[]{"Playlists","Focus playing song","Rescan music","Sleep timer","Stop playback","Folders in All Songs","Last crash report"},i->{
+            if(i==0)switchTab(4);
             if(i==1 && audio!=null && audio.current()!=null){
                 long id=audio.current().id;showTab(0);
                 for(int j=0;j<visible.size();j++)if(visible.get(j).id==id){list.setSelection(j);break;}
             }
             if(i==2)access();
             if(i==3)choose("Stop playback after",new String[]{"Off","15 min","30 min","60 min"},j->{if(audio!=null)audio.timer(new int[]{0,15,30,60}[j]);});
+            if(i==6)report();
             if(i==5)includeFolders();
             if(i==4 && audio!=null)audio.stopAudio();
         });
@@ -335,19 +419,35 @@ public final class Library extends Activity {
         worker.shutdownNow();super.onDestroy();
     }
     final class Rows extends BaseAdapter {
-        public int getCount(){return visible.size();}
-        public Track getItem(int i){return visible.get(i);}
-        public long getItemId(int i){return getItem(i).id;}
+        public int getCount(){return groupsOpen()?groups.size():visible.size();}
+        public Object getItem(int i){return groupsOpen()?groups.get(i):visible.get(i);}
+        public long getItemId(int i){return i;}
         public View getView(int i,View old,ViewGroup parent){
             LinearLayout row=(LinearLayout)old;
             if(row==null){
-                row=box(false);row.setMinimumHeight(dp(64));
-                row.addView(label("",16,0xffffffff));row.addView(label("",13,MUTED));
+                row=box(true);row.setMinimumHeight(dp(68));
+                TextView tile=label("",16,PINK);tile.setGravity(Gravity.CENTER);tile.setPadding(0,0,0,0);
+                row.addView(tile,dp(44),dp(44));
+                LinearLayout lines=box(false);
+                lines.addView(label("",16,0xffffffff));lines.addView(label("",13,MUTED));fill(row,lines);
+                TextView more=tool("Song options",Glyph.MORE,()->{});more.setFocusable(false);row.addView(more);
             }
-            Track t=getItem(i);
-            TextView name=(TextView)row.getChildAt(0);name.setText(t.title);
-            name.setTextColor(audio!=null&&audio.current()!=null&&audio.current().id==t.id?PINK:0xffffffff);
-            ((TextView)row.getChildAt(1)).setText(t.artist);
+            TextView tile=(TextView)row.getChildAt(0),more=(TextView)row.getChildAt(2);
+            LinearLayout lines=(LinearLayout)row.getChildAt(1);
+            TextView name=(TextView)lines.getChildAt(0),sub=(TextView)lines.getChildAt(1);
+            boolean group=groupsOpen();
+            Track t=group?null:visible.get(i);
+            boolean selected=t!=null && audio!=null && audio.current()!=null && audio.current().id==t.id;
+            String text=group?shortPath(groups.get(i)):t.title;
+            name.setText(text);name.setTextColor(selected?PINK:0xffffffff);
+            sub.setText(group?(tab==1?groups.get(i):"Playlist"):t.artist);
+            more.setVisibility(group?View.GONE:View.VISIBLE);
+            more.setOnClickListener(v->{if(t!=null)options(t);});
+            GradientDrawable bg=new GradientDrawable();
+            int[] colors={0xff402738,0xff233948,0xff352d50,0xff20413d};
+            bg.setColor(colors[text.hashCode()&3]);bg.setCornerRadius(dp(12));tile.setBackground(bg);
+            tile.setText(selected && audio.playing?"♫":text.isEmpty()?"♪":text.substring(0,text.offsetByCodePoints(0,1)).toUpperCase(Locale.ROOT));
+            tile.setTextColor(selected?PINK:0xfff3dfed);
             return row;
         }
     }

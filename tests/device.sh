@@ -1,8 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 pkg=org.grimmoir.luneralite
-curl -fsSL https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.0.0-rebuild.1/Lunera-Lite-1.0.0.apk -o /tmp/lite.apk
-echo "d05be121d63ade3a358d703d93faebf3f4bdf39393aaa31fb28bc5476fd175ff  /tmp/lite.apk" | sha256sum -c -
+bash build.sh
+keytool -genkeypair -keystore /tmp/test.p12 -alias test -storepass android -keyalg RSA -validity 2 -dname CN=Test
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:android --out /tmp/lite.apk build/unsigned.apk
 python3 - <<'PY'
 import wave
 with wave.open('/tmp/Check.wav','wb') as f:
@@ -43,16 +44,39 @@ PY
   echo "Tap $1 $x $y"
   adb shell input tap "$x" "$y"
   sleep 1
-  adb shell dumpsys window windows | grep mCurrentFocus
+  adb shell dumpsys window windows | grep mCurrentFocus | grep luneralite
 }
+back(){ adb shell input keyevent 4; sleep 1; }
 tap More
-adb shell input keyevent 4
+tap "Last crash report"
 tap Find
-adb shell input keyevent 4
-adb shell input keyevent 4
+tap Cancel
 tap Folders
-adb shell input keyevent 4
+tap Music
+back
+tap Playlists
+tap Favourites
+tap History
 tap Songs
+tap "Song options"
+tap "Add favourite"
+tap Favourites
 tap Check
 adb shell dumpsys media_session | grep -E 'PlaybackState|luneralite'
+tap "Open player"
+tap Pause
+tap Play
+tap Next
+tap Queue
+back
+back
+tap "Play or pause"
+tap "Play or pause"
+adb shell input keyevent 3
+sleep 3
+adb shell dumpsys media_session | grep -E 'PlaybackState.*state=3'
+adb shell am start -W -n "$pkg/.Library"
+tap More
+tap "Stop playback"
 adb logcat -d -b crash
+if adb logcat -d -b crash | grep -q "FATAL EXCEPTION"; then exit 1; fi
