@@ -1,4 +1,4 @@
-# Lunera Lite 1.0.0 validation
+# Lunera Lite 1.0.1 validation
 
 ## Reference implementations
 
@@ -10,15 +10,21 @@ This comparison used public source code. No comparative APK energy benchmarks we
 
 ## Build checks
 
-The Java sources compiled, D8 generated DEX 035, and queue tests passed including 5,150 random-selection checks. Static checks cover ZIP integrity, SDK and version metadata, absence of native libraries and internet permission, and selected platform method references. The Android 8 channel path and Android 10 thumbnail path are isolated behind SDK checks. These checks do not execute Android code or prove runtime compatibility.
+The Java sources compiled, D8 generated DEX 035, and queue tests passed including 5,150 random-selection checks. Static checks cover ZIP integrity, SDK and version metadata, absence of native libraries and internet permission, and selected platform method references. The Android 8 channel path and Android 10 thumbnail path are isolated behind SDK checks. These static checks are separate from the emulator tests.
 
 Signed test APK SHA-256
 
 ```
-d05be121d63ade3a358d703d93faebf3f4bdf39393aaa31fb28bc5476fd175ff
+b74aca524b4b31f7d923b9ab9bdef949c5c10c3976b110cb5381c6b7eef88847
 ```
 
 Build Tools verified ZIP alignment and v1 signing for API 23, plus v2 and v3 for newer Android versions.
+
+## Android 6 emulator
+
+The GitHub Actions workflow boots a stock x86 API 23 emulator and uses a generated WAV file. Run it from the Actions tab for a fresh source build with a temporary CI test key. The release signing key stays outside the repository.
+
+[Signed Android 6 upgrade run](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/49977198204) passed. This installed the rebuilt 1.0.0 and upgraded to the signed 1.0.1 APK on API 23. The script opened the menus, folder and playlist views, favourites and history, selected a track, operated both players and the queue, checked playing state after Home and stopped playback. No fatal Java exception was recorded. This does not reproduce the Lenovo firmware or confirm audible output.
 
 ## Device checks still required
 

@@ -35,8 +35,11 @@ public final class Playback extends Service {
     @Override public void onCreate() {
         super.onCreate();
         prefs=getSharedPreferences("library",0);
-        audio=getSystemService(AudioManager.class);
+        audio=(AudioManager)getSystemService(AUDIO_SERVICE);
         session=new MediaSession(this,"Lunera Lite");
+        if(Build.VERSION.SDK_INT<26) {
+            session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
+        }
         session.setCallback(new MediaSession.Callback() {
             public void onPlay(){play();}
             public void onPause(){pause(false);}
@@ -59,11 +62,24 @@ public final class Playback extends Service {
         return START_NOT_STICKY;
     }
     Track current(){ return queue.isEmpty()?null:queue.get(index); }
-    int position(){return ready?player.getCurrentPosition():0;}
-    int duration(){return ready?Math.max(0,player.getDuration()):0;}
-    void seek(int ms){if(ready) player.seekTo(ms);}
+    int position(){
+        if(!ready || player==null)return 0;
+        try{return Math.max(0,player.getCurrentPosition());}
+        catch(IllegalStateException e){return 0;}
+    }
+    int duration(){
+        if(!ready || player==null)return 0;
+        try{return Math.max(0,player.getDuration());}
+        catch(IllegalStateException e){return 0;}
+    }
+    void seek(int ms){
+        if(!ready || player==null)return;
+        try{player.seekTo(Math.max(0,ms));}
+        catch(IllegalStateException e){fail("Track unavailable. Choose another song.");}
+    }
     void update(){if(changed!=null) changed.run();}
     void select(List<Track> tracks,int at) {
+        if(at<0 || at>=tracks.size())return;
         queue=new ArrayList<>(tracks);
         index=at;
         load(0);
@@ -111,6 +127,7 @@ public final class Playback extends Service {
         } catch(RuntimeException e){ fail("Playback interrupted. Tap play to retry."); }
     }
     void load(int offset) {
+        clock.removeCallbacks(idle);
         releasePlayer();
         resumeOnGain=false;
         try {
@@ -141,9 +158,14 @@ public final class Playback extends Service {
     void pause(boolean transientLoss) {
         resumeOnGain=transientLoss&&playing;
         if(!ready){if(player!=null)stopAudio();return;}
-        if(playing) {player.pause(); playing=false; save();}
+        if(playing) {
+            try{player.pause();}
+            catch(IllegalStateException e){stopAudio();return;}
+            playing=false;save();
+        }
         if(!resumeOnGain) audio.abandonAudioFocus(focus);
-        publish();
+        try{publish();}
+        catch(RuntimeException e){stopAudio();return;}
         stopForeground(false);
 
         clock.removeCallbacks(idle);
@@ -155,8 +177,10 @@ public final class Playback extends Service {
         if(minutes>0) clock.postDelayed(timeout,minutes*60000L);
     }
     void releasePlayer() {
-        if(player!=null){player.release();player=null;}
+        MediaPlayer previous=player;
+        player=null;
         ready=playing=false;
+        if(previous!=null)previous.release();
     }
     void clearAudio() {
         clock.removeCallbacksAndMessages(null);
@@ -165,7 +189,7 @@ public final class Playback extends Service {
         releasePlayer();
         session.setActive(false);
         stopForeground(true);
-        getSystemService(NotificationManager.class).cancel(7);
+        ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).cancel(7);
 
     }
     void stopAudio(){save();clearAudio();stopSelf();update();}
@@ -180,7 +204,7 @@ public final class Playback extends Service {
                 PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_SKIP_TO_NEXT|
                 PlaybackState.ACTION_SKIP_TO_PREVIOUS|PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_STOP)
                 .setState(playing?PlaybackState.STATE_PLAYING:PlaybackState.STATE_PAUSED,position(),playing?1:0).build());
-        NotificationManager nm=getSystemService(NotificationManager.class);
+        NotificationManager nm=((NotificationManager)getSystemService(NOTIFICATION_SERVICE));
         Notification.Builder b;
         if(Build.VERSION.SDK_INT>=26) b=Channels.builder(this,nm);
         else b=new Notification.Builder(this);
