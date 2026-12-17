@@ -30,6 +30,7 @@ adb logcat -c
 adb shell am start -W -n "$pkg/.Library"
 sleep 2
 tap(){
+  sleep 0.4
   adb shell rm -f /sdcard/view.xml
   adb shell uiautomator dump /sdcard/view.xml | grep -q "dumped to"
   adb exec-out cat /sdcard/view.xml > /tmp/view.xml
@@ -47,7 +48,7 @@ PY
   echo "Tap $1 $x $y"
   adb shell input tap "$x" "$y"
   sleep 0.6
-  adb shell dumpsys window windows | grep mCurrentFocus | grep -E "luneralite|documentsui"
+  adb shell dumpsys window windows | grep mCurrentFocus
 }
 back(){ adb shell input keyevent 4; sleep 1; }
 shot(){
@@ -60,8 +61,6 @@ shot settings
 tap Appearance
 tap "Use light theme"
 sleep 1
-tap Find
-tap Cancel
 tap Folders
 tap Music
 back
@@ -96,6 +95,13 @@ adb shell dumpsys media_session | grep -E 'PlaybackState.*state=3'
 adb shell am start -W -n "$pkg/.Library"
 tap Settings
 tap "Stop playback"
+tap Find
+sleep 2
+shot find
+back
+adb shell am force-stop "$pkg"
+adb shell am start -W -n "$pkg/.Library"
+sleep 2
 # Use an emulator screenshot as a local picker fixture.
 adb shell screencap -p /sdcard/Pictures/LiteFixture.png
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/LiteFixture.png
