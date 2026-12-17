@@ -1,0 +1,2672 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 8a5e9eb..c360491 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -35,8 +35,8 @@ android {
+     buildToolsVersion = "37.0.0"
+ 
+     defaultConfig {
+-        applicationId = "org.grimmoir.lunera"
+-        minSdk = 26
++        applicationId = "org.grimmoir.luneralite"
++        minSdk = 23
+         targetSdk = 36
+         versionCode = appVersionCode
+         versionName = appVersionName
+@@ -80,11 +80,7 @@ android {
+         create("universal") {
+             dimension = "abi"
+             buildConfigField("String", "ARCHITECTURE", "\"universal\"")
+-            // 64-bit only: MMKV (native KV store) ships no 32-bit binaries, so a
+-            // 32-bit slice would crash at load time. armeabi/x86 flavors removed.
+-            ndk {
+-                abiFilters.addAll(listOf("arm64-v8a", "x86_64"))
+-            }
++            ndk { abiFilters.addAll(listOf("arm64-v8a","armeabi-v7a","x86","x86_64")) }
+         }
+         create("arm64") {
+             dimension = "abi"
+@@ -201,7 +197,8 @@ android {
+ 
+     packaging {
+         jniLibs {
+-            useLegacyPackaging = false
++            useLegacyPackaging = true
++            excludes += "**/libonnxruntime*.so"
+             keepDebugSymbols += listOf(
+                 "**/libandroidx.graphics.path.so",
+                 "**/libdatastore_shared_counter.so"
+@@ -267,11 +264,7 @@ dependencies {
+     implementation(libs.activity)
+     implementation(libs.hilt.navigation)
+     implementation(libs.datastore)
+-    "universalImplementation"(libs.mmkv)
+-    "arm64Implementation"(libs.mmkv)
+-    "x86_64Implementation"(libs.mmkv)
+-    "arm32Implementation"(libs.mmkv.legacy)
+-    implementation(libs.webkit)
++
+ 
+     implementation(libs.compose.runtime)
+     implementation(libs.compose.foundation)
+@@ -296,7 +289,6 @@ dependencies {
+ 
+     implementation(libs.coil)
+     implementation(libs.coil.network.okhttp)
+-    implementation(libs.coil.gif)
+     implementation(libs.coil.svg)
+ 
+     implementation(libs.ucrop)
+@@ -320,7 +312,7 @@ dependencies {
+     // FFmpeg audio decoder fallback for local files the platform MediaCodec can't
+     // decode (e.g. ALAC — no AOSP device ships a decoder for it). Only engages when
+     // the platform has no decoder for a format; every existing decode path is untouched.
+-    implementation(libs.nextlib.media3ext)
++
+ 
+     // Google Cast - only included in GMS flavor (not available in F-Droid/FOSS builds)
+     "gmsImplementation"(libs.media3.cast)
+@@ -328,7 +320,6 @@ dependencies {
+     "gmsImplementation"(libs.cast.framework)
+ 
+     implementation(libs.room.runtime)
+-    implementation(libs.kuromoji.ipadic)
+     // Vendored: JitPack serves an empty 295-byte jar for com.github.promeG:tinypinyin:2.0.3
+     // (upstream build broke), so the real jar (compiled from v2.0.3 sources) + its
+     // aho-corasick dep live in app/libs. Do not switch back to libs.tinypinyin.
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index f1ce7ee..35af501 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -3,7 +3,7 @@
+     xmlns:tools="http://schemas.android.com/tools">
+ 
+     
+-    <uses-sdk tools:overrideLibrary="com.mocharealm.accompanist.lyrics.ui" />
++    <uses-sdk tools:overrideLibrary="com.mocharealm.accompanist.lyrics.ui,com.mocharealm.gaze.capsule,ai.onnxruntime" />
+ 
+     <uses-permission android:name="android.permission.VIBRATE" />
+     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+@@ -34,20 +34,20 @@
+ 
+     
+     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+-    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+ 
+     
+     <uses-feature android:name="android.software.leanback" android:required="false" />
+     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+ 
+     <queries>
++        <package android:name="com.android.systemui" />
+         <intent>
+             <action android:name="android.media.action.DISPLAY_AUDIO_EFFECT_CONTROL_PANEL" />
+         </intent>
+     </queries>
+     <application
+         android:name=".App"
+-        android:allowBackup="true"
++        android:allowBackup="false"
+         android:appCategory="audio"
+         android:banner="@drawable/lunera_logo"
+         android:dataExtractionRules="@xml/data_extraction_rules"
+diff --git a/app/src/main/java/org/grimmoir/lunera/core/updater/LiteReleaseTls.java b/app/src/main/java/org/grimmoir/lunera/core/updater/LiteReleaseTls.java
+new file mode 100644
+index 0000000..7371a79
+--- /dev/null
++++ b/app/src/main/java/org/grimmoir/lunera/core/updater/LiteReleaseTls.java
+@@ -0,0 +1,51 @@
++package org.grimmoir.lunera.core.updater;
++
++import java.io.InputStream;
++import java.net.URL;
++import java.security.KeyStore;
++import java.security.cert.Certificate;
++import java.security.cert.CertificateFactory;
++import javax.net.ssl.HttpsURLConnection;
++import javax.net.ssl.SSLContext;
++import javax.net.ssl.SSLSocketFactory;
++import javax.net.ssl.TrustManagerFactory;
++
++/** Older Android images lack the root for GitHub release assets.
++ * Use public Sectigo and ISRG roots from the distribution CA bundle for these
++ * connections only. Keep the platform hostname verifier and APK signature checks.
++ */
++public final class LiteReleaseTls {
++    private static volatile SSLSocketFactory legacy;
++
++    private static synchronized SSLSocketFactory sockets(InputStream roots) throws Exception {
++        if (legacy == null) {
++            KeyStore store = KeyStore.getInstance(KeyStore.getDefaultType());
++            store.load(null, null);
++            int index = 0;
++            for (Certificate cert : CertificateFactory.getInstance("X.509").generateCertificates(roots)) {
++                store.setCertificateEntry("release-" + index++, cert);
++            }
++            if (index != 4) throw new java.security.cert.CertificateException("Incomplete release roots");
++            TrustManagerFactory managers = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
++            managers.init(store);
++            SSLContext tls = SSLContext.getInstance("TLS");
++            tls.init(null, managers.getTrustManagers(), null);
++            legacy = tls.getSocketFactory();
++        }
++        return legacy;
++    }
++
++    public static HttpsURLConnection open(URL url, InputStream roots) throws Exception {
++        String host = url.getHost();
++        if (!"https".equals(url.getProtocol()) || url.getUserInfo() != null ||
++                !(host.equals("api.github.com") || host.equals("github.com") ||
++                  host.equals("release-assets.githubusercontent.com") || host.equals("objects.githubusercontent.com"))) {
++            throw new java.io.IOException("Unexpected release host");
++        }
++        HttpsURLConnection connection = (HttpsURLConnection) url.openConnection();
++        if (roots != null) connection.setSSLSocketFactory(sockets(roots));
++        connection.setConnectTimeout(15000);
++        connection.setReadTimeout(15000);
++        return connection;
++    }
++}
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/App.kt b/app/src/main/kotlin/org/grimmoir/lunera/App.kt
+index 189b055..804e18b 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/App.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/App.kt
+@@ -18,8 +18,7 @@ import coil3.SingletonImageLoader
+ import coil3.svg.SvgDecoder
+ import coil3.disk.DiskCache
+ import coil3.disk.directory
+-import coil3.gif.AnimatedImageDecoder
+-import coil3.gif.GifDecoder
++import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
+ import coil3.memory.MemoryCache
+ import coil3.request.CachePolicy
+ import android.graphics.Bitmap
+@@ -35,7 +34,7 @@ import org.grimmoir.lunera.utils.dataStore
+ import org.grimmoir.lunera.utils.get
+ import org.grimmoir.lunera.utils.migrateSharedPreferencesToMMKV
+ import org.grimmoir.lunera.utils.warmPreferenceMirror
+-import com.tencent.mmkv.MMKV
++import org.grimmoir.lunera.LitePrefs as MMKV
+ import dagger.hilt.android.HiltAndroidApp
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
+@@ -53,8 +52,20 @@ class App : Application(), SingletonImageLoader.Factory {
+     @ApplicationScope
+     lateinit var applicationScope: CoroutineScope
+ 
++    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+     override fun onCreate() {
+         super.onCreate()
++        // Scope motion policy to Lite. Never change system animation settings.
++        androidx.compose.ui.platform.WindowRecomposerPolicy.setFactory { root ->
++            root.createLifecycleAwareWindowRecomposer(
++                object : androidx.compose.ui.MotionDurationScale {
++                    override val scaleFactor = 0f
++                } + object : androidx.compose.ui.platform.InfiniteAnimationPolicy {
++                    override suspend fun <R> onInfiniteOperation(block: suspend () -> R): R =
++                        kotlinx.coroutines.awaitCancellation()
++                }
++            )
++        }
+ 
+         // The recovery activity runs in its own process. Do not reopen the database,
+         // preferences, native caches or playback integrations that may have crashed.
+@@ -101,6 +112,23 @@ class App : Application(), SingletonImageLoader.Factory {
+         applicationScope.launch(Dispatchers.IO) { dataStore.warmPreferenceMirror() }
+         kotlinx.coroutines.runBlocking {
+             dataStore.edit {
++                val imported = androidx.datastore.preferences.core.booleanPreferencesKey("lite6Imported")
++                if (it[imported] != true) {
++                    val old = getSharedPreferences("library", MODE_PRIVATE)
++                    val photo = java.io.File(filesDir, "wallpaper.jpg")
++                    if (photo.isFile && photo.length() > 0 && it[HomeBackgroundPathKey].isNullOrEmpty()) {
++                        it[HomeBackgroundPathKey] = photo.absolutePath
++                        it[HomeBackgroundEnabledKey] = true
++                        it[HomeBackgroundDimKey] = old.getInt("dim",40) / 100f
++                        it[HomeBackgroundBlurKey] = old.getInt("blur",0).toFloat()
++                    }
++                    if (old.contains("volumeBar")) it[HideVolumeBarKey] = !old.getBoolean("volumeBar",true)
++                    if (old.contains("rememberQueue")) it[PersistentQueueKey] = old.getBoolean("rememberQueue",true)
++                    if (old.contains("rememberModes")) it[RememberShuffleAndRepeatKey] = old.getBoolean("rememberModes",true)
++                    if (old.contains("pauseMuted")) it[PauseOnMute] = old.getBoolean("pauseMuted",false)
++                    if (old.contains("screen")) it[KeepScreenOn] = old.getBoolean("screen",false)
++                    it[imported] = true
++                }
+                 it[LocalOnlyModeKey] = true
+                 it[SimilarContent] = false
+                 it[AppleArtworkKey] = false
+@@ -142,16 +170,9 @@ class App : Application(), SingletonImageLoader.Factory {
+         return ImageLoader.Builder(this).apply {
+             crossfade(false)
+             // Use HARDWARE bitmap configuration for direct zero-copy GPU texture uploads
+-            allowHardware(true)
+-            bitmapConfig(Bitmap.Config.HARDWARE)
+-            // Animated GIF backgrounds (Home background picker allows GIF): the
+-            // platform decoder needs API 28+, GifDecoder covers everything below.
++            allowHardware(android.os.Build.VERSION.SDK_INT >= 26)
++            bitmapConfig(if (android.os.Build.VERSION.SDK_INT >= 26) android.graphics.Bitmap.Config.HARDWARE else android.graphics.Bitmap.Config.ARGB_8888)
+             components {
+-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+-                    add(AnimatedImageDecoder.Factory())
+-                } else {
+-                    add(GifDecoder.Factory())
+-                }
+                 // User-supplied SVGs (player icons, DIY stickers). Vectors rasterise at the
+                 // size they are drawn at, so a custom icon never goes soft when scaled up.
+                 add(SvgDecoder.Factory())
+@@ -165,7 +186,7 @@ class App : Application(), SingletonImageLoader.Factory {
+             memoryCache {
+                 // Limit memory use more on low-RAM devices.
+                 val activityManager = getSystemService(android.app.ActivityManager::class.java)
+-                val percent = if (activityManager?.isLowRamDevice == true) 0.15 else 0.25
++                val percent = if (activityManager?.isLowRamDevice == true) 0.10 else 0.15
+                 MemoryCache.Builder()
+                     .maxSizePercent(context, percent)
+                     .build()
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/LitePrefs.kt b/app/src/main/kotlin/org/grimmoir/lunera/LitePrefs.kt
+new file mode 100644
+index 0000000..35b2813
+--- /dev/null
++++ b/app/src/main/kotlin/org/grimmoir/lunera/LitePrefs.kt
+@@ -0,0 +1,37 @@
++package org.grimmoir.lunera
++
++import android.content.Context
++import android.content.SharedPreferences
++
++/** Small key-value stores for the offline player, including 32-bit Android 6. */
++class LitePrefs private constructor(private val p: SharedPreferences) {
++    companion object {
++        const val NATIVE_ANALYSIS = false
++        private lateinit var app: Context
++        fun initialize(context: Context) { app = context.applicationContext }
++        fun mmkvWithID(id: String) = LitePrefs(app.getSharedPreferences("lite.$id", Context.MODE_PRIVATE))
++    }
++    fun containsKey(k:String) = p.contains(k)
++    fun removeValueForKey(k:String) = p.edit().remove(k).apply()
++    fun decodeBool(k:String,d:Boolean=false) = p.getBoolean(k,d)
++    fun decodeString(k:String,d:String?=null) = p.getString(k,d)
++    fun decodeInt(k:String,d:Int=0) = p.getInt(k,d)
++    fun decodeFloat(k:String,d:Float=0f) = p.getFloat(k,d)
++    fun decodeDouble(k:String,d:Double=0.0) = Double.fromBits(p.getLong(k,d.toBits()))
++    fun encode(k:String,v:Any?): Boolean {
++        val e=p.edit()
++        when(v){
++            null -> e.remove(k)
++            is Boolean -> e.putBoolean(k,v)
++            is Double -> e.putLong(k,v.toBits())
++            is Float -> e.putFloat(k,v)
++            is Long -> e.putLong(k,v)
++            is String -> e.putString(k,v)
++            is Int -> e.putInt(k,v)
++            is Set<*> -> e.putStringSet(k,v.filterIsInstance<String>().toSet())
++            else -> return false
++        }
++        e.apply()
++        return true
++    }
++}
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/MainActivity.kt b/app/src/main/kotlin/org/grimmoir/lunera/MainActivity.kt
+index ca335b9..0ee8b5b 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/MainActivity.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/MainActivity.kt
+@@ -53,7 +53,6 @@ import javax.inject.Inject
+ @AndroidEntryPoint
+ class MainActivity : ComponentActivity() {
+     companion object {
+-        const val EXTRA_PLAY_INTRO = "org.grimmoir.lunera.extra.PLAY_INTRO"
+         internal const val ACTION_SEARCH = "org.grimmoir.lunera.action.SEARCH"
+         internal const val ACTION_LIBRARY = "org.grimmoir.lunera.action.LIBRARY"
+     }
+@@ -80,7 +79,6 @@ class MainActivity : ComponentActivity() {
+     private var playerConnection by mutableStateOf<PlayerConnection?>(null)
+     private var activityStarted = false
+     private var pendingPlaybackBind: Runnable? = null
+-    private var introRunning = false
+     private var playbackBindRequested = false
+ 
+     override fun onResume() {
+@@ -106,26 +104,16 @@ class MainActivity : ComponentActivity() {
+     }
+ 
+     private fun schedulePlaybackBind() {
+-        if (!activityStarted || introRunning || playbackBindRequested || pendingPlaybackBind != null) return
++        if (!activityStarted || playbackBindRequested || pendingPlaybackBind != null) return
+         val bind = Runnable {
+             pendingPlaybackBind = null
+-            if (activityStarted && !introRunning) bindPlaybackService()
++            if (activityStarted) bindPlaybackService()
+         }
+         pendingPlaybackBind = bind
+         // Let the revealed UI draw before initializing an inactive playback service.
+         window.decorView.postDelayed(bind, 32L)
+     }
+ 
+-    private fun onIntroVisibilityChanged(visible: Boolean) {
+-        introRunning = visible
+-        if (visible) {
+-            pendingPlaybackBind?.let(window.decorView::removeCallbacks)
+-            pendingPlaybackBind = null
+-        } else {
+-            schedulePlaybackBind()
+-        }
+-    }
+-
+     override fun onStop() {
+         activityStarted = false
+         pendingPlaybackBind?.let(window.decorView::removeCallbacks)
+@@ -196,18 +184,11 @@ class MainActivity : ComponentActivity() {
+                 }
+         }
+ 
+-        // Cold launch from the launcher only (WelcomeActivity hands off with this extra);
+-        // notification/deep-link opens go straight to the app.
+-        val playIntro = savedInstanceState == null && intent.getBooleanExtra(EXTRA_PLAY_INTRO, false)
+-        introRunning = playIntro
+         setContent {
+-            var showIntro by rememberSaveable { mutableStateOf(playIntro) }
+-            // Also covers a saved intro restored after configuration changes.
+-            SideEffect { onIntroVisibilityChanged(showIntro) }
+             Box(Modifier.fillMaxSize()) {
+                 AppRootContent(
+                     activity = this@MainActivity,
+-                    introVisible = showIntro,
++                    introVisible = false,
+                     intentRouter = deepLinkRouter,
+                     playerConnection = playerConnection,
+                     database = database,
+@@ -215,7 +196,6 @@ class MainActivity : ComponentActivity() {
+                     syncUtils = syncUtils,
+                     historyDataSource = historyDataSource,
+                 )
+-                if (showIntro) org.grimmoir.lunera.ui.component.LuneraIntro(onFinished = { showIntro = false })
+             }
+         }
+     }
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/WelcomeActivity.kt b/app/src/main/kotlin/org/grimmoir/lunera/WelcomeActivity.kt
+index 4635739..9b6ac76 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/WelcomeActivity.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/WelcomeActivity.kt
+@@ -182,9 +182,9 @@ class WelcomeActivity : ComponentActivity() {
+     }
+ 
+     private fun finishOnboarding() {
+-        startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_PLAY_INTRO, true))
++        startActivity(Intent(this, MainActivity::class.java))
+         finish()
+-        // The intro picks up from the black splash; a window slide would break the handoff.
++        // Open the library immediately.
+         @Suppress("DEPRECATION")
+         overridePendingTransition(0, 0)
+     }
+@@ -401,7 +401,7 @@ fun WelcomePagerScreen(onFinished: () -> Unit) {
+                         PermissionCard(
+                             icon = androidx.compose.ui.res.painterResource(org.grimmoir.lunera.R.drawable.music_note),
+                             iconColor = Color(0xFFcabeff), iconTint = Color(0xFF29145A),
+-                            title = "Music access", description = "Allow Lunera to read local audio in your selected music folders.",
++                            title = "Music access", description = "Allow Lunera Lite to read local audio in your selected music folders.",
+                             shape = RoundedCornerShape(20.dp),
+                             control = { SymbolIcon(symbol = if (audioPermission.granted) sf("checkmark") else sf("chevron.right"), contentDescription = null) },
+                             onClick = audioPermission.request,
+@@ -500,10 +500,7 @@ fun WelcomePagerScreen(onFinished: () -> Unit) {
+ 
+     BackHandler(enabled = !isFirstPage) {
+         scope.launch {
+-            pagerState.animateScrollToPage(
+-                pagerState.currentPage - 1,
+-                animationSpec = commonAnimSpec
+-            )
++            pagerState.scrollToPage(pagerState.currentPage - 1)
+         }
+     }
+ 
+@@ -618,10 +615,7 @@ fun WelcomePagerScreen(onFinished: () -> Unit) {
+                         onClick = {
+                             if (!isFirstPage) {
+                                 scope.launch {
+-                                    pagerState.animateScrollToPage(
+-                                        pagerState.currentPage - 1,
+-                                        animationSpec = commonAnimSpec
+-                                    )
++                                    pagerState.scrollToPage(pagerState.currentPage - 1)
+                                 }
+                             }
+                         },
+@@ -655,10 +649,7 @@ fun WelcomePagerScreen(onFinished: () -> Unit) {
+                                 if (isLastPageScrolledToEnd) onFinished()
+                             } else {
+                                 scope.launch {
+-                                    pagerState.animateScrollToPage(
+-                                        pagerState.currentPage + 1,
+-                                        animationSpec = commonAnimSpec
+-                                    )
++                                    pagerState.scrollToPage(pagerState.currentPage + 1)
+                                 }
+                             }
+                         },
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/core/UpdateNotificationHelper.kt b/app/src/main/kotlin/org/grimmoir/lunera/core/UpdateNotificationHelper.kt
+index 4bb32a2..1b3f1fe 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/core/UpdateNotificationHelper.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/core/UpdateNotificationHelper.kt
+@@ -48,7 +48,7 @@ object UpdateNotificationHelper {
+ 
+         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
+             .setSmallIcon(R.drawable.lunera_notification)
+-            .setContentTitle("Lunera $versionName")
++            .setContentTitle("Lunera Lite $versionName")
+             .setContentText(ReminderPolicy.label(preview) + " available")
+             .addAction(0, "Later", later)
+             .addAction(0, "Update", update)
+@@ -71,15 +71,15 @@ object UpdateNotificationHelper {
+         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
+                 context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+         val system = context.getSystemService(NotificationManager::class.java) ?: return
+-        system.createNotificationChannel(NotificationChannel(CHANNEL_ID,
++        if (Build.VERSION.SDK_INT >= 26) system.createNotificationChannel(NotificationChannel(CHANNEL_ID,
+             context.getString(R.string.app_updates_title), NotificationManager.IMPORTANCE_DEFAULT))
+-        if (system.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE) return
++        if (Build.VERSION.SDK_INT >= 26 && system.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE) return
+         val open = PendingIntent.getActivity(context, id, launch,
+             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+         manager.notify(id, NotificationCompat.Builder(context, CHANNEL_ID)
+             .setSmallIcon(R.drawable.lunera_notification)
+-            .setContentTitle("Lunera updated")
+-            .setContentText("Open Lunera to see what’s new.")
++            .setContentTitle("Lunera Lite updated")
++            .setContentText("Open Lunera Lite to see what’s new.")
+             .setSilent(true).setOnlyAlertOnce(true).setAutoCancel(true)
+             .setContentIntent(open).build())
+     }
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/core/commitscreen/commitscreen.kt b/app/src/main/kotlin/org/grimmoir/lunera/core/commitscreen/commitscreen.kt
+index 56d1783..ee58c02 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/core/commitscreen/commitscreen.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/core/commitscreen/commitscreen.kt
+@@ -108,7 +108,7 @@ fun CommitScreen(
+         hasError = false
+         coroutineScope.launch(Dispatchers.IO) {
+             try {
+-                val url = URL("https://api.github.com/repos/Grimmoir-Organization/Lunera/commits?branch=main&per_page=50")
++                val url = URL("https://api.github.com/repos/Grimmoir-Organization/Lunera-Lite/commits?branch=main&per_page=50")
+                 val json = url.openStream().bufferedReader().use { it.readText() }
+                 val array = JSONArray(json)
+                 val outputFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/core/updater/InstalledChannel.kt b/app/src/main/kotlin/org/grimmoir/lunera/core/updater/InstalledChannel.kt
+index c149611..25bb875 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/core/updater/InstalledChannel.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/core/updater/InstalledChannel.kt
+@@ -8,7 +8,7 @@ import org.json.JSONArray
+ 
+ /** Shared by the foreground and worker checks. Unknown is distinct from stable. */
+ internal object InstalledChannel {
+-    private val version = BuildConfig.VERSION_NAME
++    private val version = installedLiteTag
+     private val key = InstalledRelease.cacheKey(version)
+     private val preview = MutableStateFlow<Boolean?>(null)
+     private fun prefs(context: Context) =
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/core/updater/LuneraUpdater.kt b/app/src/main/kotlin/org/grimmoir/lunera/core/updater/LuneraUpdater.kt
+index 4a38b6e..a5ee432 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/core/updater/LuneraUpdater.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/core/updater/LuneraUpdater.kt
+@@ -26,7 +26,7 @@ import androidx.lifecycle.Lifecycle
+ import androidx.lifecycle.compose.LocalLifecycleOwner
+ import androidx.lifecycle.compose.currentStateAsState
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+-import com.tencent.mmkv.MMKV
++import org.grimmoir.lunera.LitePrefs as MMKV
+ import timber.log.Timber
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.layout.Arrangement
+@@ -181,7 +181,7 @@ fun UpdateScreen(navController: NavHostController) {
+     }
+     val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+         waitingForPermission = false
+-        if (!context.packageManager.canRequestPackageInstalls()) {
++        if (android.os.Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
+             target = null
+             scope.launch { snackbarHostState.showSnackbar("Allow installs from Lunera to continue.") }
+         }
+@@ -243,7 +243,7 @@ fun UpdateScreen(navController: NavHostController) {
+                 scope.launch { snackbarHostState.showSnackbar("Update verification failed. Download again.") }
+                 return@LaunchedEffect
+             }
+-            if (!context.packageManager.canRequestPackageInstalls()) {
++            if (android.os.Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
+                 waitingForPermission = true
+                 permission.launch(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                     Uri.parse("package:${context.packageName}")))
+@@ -643,6 +643,7 @@ const val KEY_LAST_CHECKED_TIME = "last_checked_time"
+ const val KEY_BETA_UPDATES = "beta_updates"
+ const val KEY_UPDATE_AVAILABLE = "update_available"
+ const val AUTOMATIC_UPDATE_ALERTS_PAUSED = false
++internal val installedLiteTag = BuildConfig.VERSION_NAME + "-build." + BuildConfig.VERSION_CODE
+ 
+ const val KEY_LAST_NOTIFIED_TAG = "last_notified_update_tag"
+ 
+@@ -661,8 +662,8 @@ private val noticeState by lazy {
+     val tag = prefs.decodeString("release_tag", "").orEmpty()
+     val preview = prefs.decodeBool("release_preview", false)
+     androidx.compose.runtime.mutableStateOf(
+-        if (prefs.decodeBool(KEY_UPDATE_AVAILABLE, false) && isNewerVersion(tag, BuildConfig.VERSION_NAME) &&
+-            (!preview || prefs.decodeBool(KEY_BETA_UPDATES, false))) ReleaseNotice(tag, preview) else null
++        if (prefs.decodeBool(KEY_UPDATE_AVAILABLE, false) && isNewerVersion(tag, installedLiteTag) &&
++            (!preview || prefs.decodeBool(KEY_BETA_UPDATES, true))) ReleaseNotice(tag, preview) else null
+     )
+ }
+ 
+@@ -709,7 +710,7 @@ fun getLastCheckedTime(context: Context): String =
+     updatePrefs().decodeString(KEY_LAST_CHECKED_TIME, "") ?: ""
+ 
+ fun getBetaUpdatesSetting(context: Context): Boolean =
+-    updatePrefs().decodeBool(KEY_BETA_UPDATES, false)
++    updatePrefs().decodeBool(KEY_BETA_UPDATES, true)
+ 
+ fun saveBetaUpdatesSetting(context: Context, enabled: Boolean) {
+     updatePrefs().encode(KEY_BETA_UPDATES, enabled)
+@@ -725,6 +726,10 @@ private fun formatGitHubDate(githubDate: String): String = try {
+     githubDate
+ }
+ 
++internal fun releaseConnection(context: Context, url: URL): javax.net.ssl.HttpsURLConnection =
++    if (android.os.Build.VERSION.SDK_INT >= 26) LiteReleaseTls.open(url, null)
++    else context.resources.openRawResource(R.raw.lite_release_roots).use { LiteReleaseTls.open(url, it) }
++
+ // Avoid downloading an identical feed at each background check. A cached
+ // response is used only when GitHub confirms it still matches the entity tag.
+ private fun fetchReleaseFeed(context: Context): JSONArray {
+@@ -732,8 +737,8 @@ private fun fetchReleaseFeed(context: Context): JSONArray {
+     val snapshot = cache.all
+     val tag = snapshot["etag"] as? String
+     val body = snapshot["body"] as? String
+-    val url = URL("https://api.github.com/repos/Grimmoir-Organization/Lunera/releases")
+-    val connection = url.openConnection() as java.net.HttpURLConnection
++    val url = URL("https://api.github.com/repos/Grimmoir-Organization/Lunera-Lite/releases")
++    val connection = releaseConnection(context, url)
+     try {
+         connection.connectTimeout = 15000
+         connection.readTimeout = 15000
+@@ -791,7 +796,7 @@ suspend fun checkForUpdate(
+ 
+             if (targetRelease != null) {
+                 val targetTagName = targetRelease.getString("tag_name")
+-                if (isNewerVersion(targetTagName, currentVersion)) {
++                if (isNewerVersion(targetTagName, installedLiteTag)) {
+                     val tagWithPrefix = targetRelease.getString("tag_name")
+                     val displayTag = tagWithPrefix
+ 
+@@ -801,8 +806,8 @@ suspend fun checkForUpdate(
+                     var imageUrl: String? = null
+                     try {
+                         val changelogUrl =
+-                            URL("https://github.com/Grimmoir-Organization/Lunera/releases/download/$tagWithPrefix/changelog.json")
+-                        val changelogJson = changelogUrl.openConnection().apply { connectTimeout = 8000; readTimeout = 8000 }.getInputStream().bufferedReader().use { it.readText() }
++                            URL("https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/$tagWithPrefix/changelog.json")
++                        val changelogJson = releaseConnection(context, changelogUrl).apply { connectTimeout = 8000; readTimeout = 8000 }.getInputStream().bufferedReader().use { it.readText() }
+                         val changelogData = JSONObject(changelogJson)
+ 
+                         description = changelogData.optString("description").takeIf { it.isNotEmpty() }
+@@ -835,7 +840,7 @@ suspend fun checkForUpdate(
+                     for (j in 0 until assets.length()) {
+                         val asset = assets.getJSONObject(j)
+                         val assetName = asset.getString("name")
+-                        if (assetName.endsWith(".apk") && assetName.contains("arm32") == (BuildConfig.ARCHITECTURE == "arm32")) {
++                        if (assetName.startsWith("Lunera-Lite-") && assetName.endsWith(".apk")) {
+                             val apkSizeInBytes = asset.getLong("size")
+                             apkSizeInMB = String.format("%.1f", apkSizeInBytes / (1024.0 * 1024.0))
+                             apkDownloadUrl = asset.getString("browser_download_url")
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/core/updater/UpdateCompleted.kt b/app/src/main/kotlin/org/grimmoir/lunera/core/updater/UpdateCompleted.kt
+index f066fb5..e4a6e85 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/core/updater/UpdateCompleted.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/core/updater/UpdateCompleted.kt
+@@ -56,7 +56,7 @@ class UpdateCompleted : BroadcastReceiver() {
+             if (!self || age !in 0L..60_000L) return
+             attempted = true
+             val launch = Intent(context, MainActivity::class.java)
+-                .putExtra(MainActivity.EXTRA_PLAY_INTRO, true)
++
+                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+             if (AfterUpdate.canReturn(self,
+                     context.getSystemService(PowerManager::class.java)?.isInteractive == true,
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/core/updater/UpdateReminders.kt b/app/src/main/kotlin/org/grimmoir/lunera/core/updater/UpdateReminders.kt
+index fd58425..f4bd009 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/core/updater/UpdateReminders.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/core/updater/UpdateReminders.kt
+@@ -187,7 +187,7 @@ fun UpdatePrompt(nav: NavHostController, route: String?, introVisible: Boolean)
+     val later = { UpdateReminders.later(c, release.version) }
+     UpdateDialogFrame(
+         onDismiss = later,
+-        title = { androidx.compose.material3.Text("Lunera " + release.version) },
++        title = { androidx.compose.material3.Text("Lunera Lite " + release.version) },
+         text = {
+             androidx.compose.material3.Text(buildString {
+                 append(ReminderPolicy.label(release.preview) + " · " + release.size + " MB")
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/core/updater/downloadmanager/UpdateDownloadWorker.kt b/app/src/main/kotlin/org/grimmoir/lunera/core/updater/downloadmanager/UpdateDownloadWorker.kt
+index 4e07047..1314f3d 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/core/updater/downloadmanager/UpdateDownloadWorker.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/core/updater/downloadmanager/UpdateDownloadWorker.kt
+@@ -26,10 +26,10 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
+         DownloadNotificationManager.showDownloadStarting(version, fileSize)
+ 
+         try {
+-            require(apkUrl.startsWith("https://github.com/Grimmoir-Organization/Lunera/releases/download/") && apkUrl.endsWith(".apk"))
++            require(apkUrl.startsWith("https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/") && apkUrl.endsWith(".apk"))
+             val url = URL(apkUrl)
+             require(url.protocol.equals("https", ignoreCase = true)) { "APK URL must be https" }
+-            val connection = url.openConnection() as HttpURLConnection
++            val connection = org.grimmoir.lunera.core.updater.releaseConnection(context, url)
+             connection.requestMethod = "GET"
+             connection.connectTimeout = 15000
+             connection.readTimeout = 15000
+@@ -124,5 +124,6 @@ internal fun validUpdate(context: Context, file: File, version: String): Boolean
+     val signers = requireNotNull(installed.signatures)
+     incoming.packageName == installed.packageName && incoming.versionCode > installed.versionCode &&
+         org.grimmoir.lunera.core.updater.InstallPolicy.matchesVersion(version, incoming.versionName) &&
++        (!version.contains("-build.") || version.substringAfter("-build.").toIntOrNull() == incoming.versionCode) &&
+         signers.isNotEmpty() && signers.toSet() == incoming.signatures?.toSet()
+ }.getOrDefault(false)
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/eq/data/EQProfileRepository.kt b/app/src/main/kotlin/org/grimmoir/lunera/eq/data/EQProfileRepository.kt
+index 894a0b6..93d931e 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/eq/data/EQProfileRepository.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/eq/data/EQProfileRepository.kt
+@@ -1,7 +1,7 @@
+ package org.grimmoir.lunera.eq.data
+ 
+ import android.content.Context
+-import com.tencent.mmkv.MMKV
++import org.grimmoir.lunera.LitePrefs as MMKV
+ import dagger.hilt.android.qualifiers.ApplicationContext
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.flow.MutableStateFlow
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/lyrics/LyricsUtils.kt b/app/src/main/kotlin/org/grimmoir/lunera/lyrics/LyricsUtils.kt
+index 69026c3..3fdb7b1 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/lyrics/LyricsUtils.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/lyrics/LyricsUtils.kt
+@@ -8,7 +8,7 @@ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.setValue
+ 
+ import android.text.format.DateUtils
+-import com.atilika.kuromoji.ipadic.Tokenizer
++
+ import com.github.promeg.pinyinhelper.Pinyin
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.withContext
+@@ -324,7 +324,7 @@ object LyricsUtils {
+ 
+     private fun isCyrillic(char: Char): Boolean = char in '\u0400'..'\u04FF'
+ 
+-    private val kuromojiTokenizer: Tokenizer by lazy { Tokenizer() }
++
+ 
+     private val HEX_ENTITY_REGEX = "&#x([0-9a-fA-F]+);".toRegex()
+     private val DEC_ENTITY_REGEX = "&#(\\d+);".toRegex()
+@@ -641,23 +641,8 @@ object LyricsUtils {
+         return romajiBuilder.toString().lowercase()
+     }
+ 
+-    suspend fun romanizeJapanese(text: String): String = withContext(Dispatchers.Default) {
+-        val tokens = kuromojiTokenizer.tokenize(text)
+-        val romanizedTokens = tokens.mapIndexed { index, token ->
+-            val currentReading = if (token.reading.isNullOrEmpty() || token.reading == "*") {
+-                token.surface
+-            } else {
+-                token.reading
+-            }
+-            val nextTokenReading = if (index + 1 < tokens.size) {
+-                tokens[index + 1].reading?.takeIf { it.isNotEmpty() && it != "*" } ?: tokens[index + 1].surface
+-            } else {
+-                null
+-            }
+-            katakanaToRomaji(currentReading, nextTokenReading)
+-        }
+-        romanizedTokens.joinToString(" ")
+-    }
++    // Lite keeps the original lyrics without the IPADIC dictionary.
++    suspend fun romanizeJapanese(text: String): String = text
+ 
+     fun katakanaToRomaji(katakana: String?, nextKatakana: String? = null): String {
+         if (katakana.isNullOrEmpty()) return ""
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/playback/MusicService.kt b/app/src/main/kotlin/org/grimmoir/lunera/playback/MusicService.kt
+index 2ef15e6..596ca93 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/playback/MusicService.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/playback/MusicService.kt
+@@ -186,7 +186,7 @@ import org.grimmoir.lunera.di.DownloadCache
+ import org.grimmoir.lunera.di.PlayerCache
+ import org.grimmoir.lunera.eq.EqualizerService
+ import org.grimmoir.lunera.playback.audio.BitPerfectAudio
+-import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
++import androidx.media3.exoplayer.DefaultRenderersFactory as NextRenderersFactory
+ import org.grimmoir.lunera.eq.audio.CustomEqualizerAudioProcessor
+ import org.grimmoir.lunera.eq.data.EQProfileRepository
+ import org.grimmoir.lunera.extensions.SilentHandler
+@@ -644,11 +644,13 @@ class MusicService :
+     }
+     private var sleepDeadlineAlarm: android.app.AlarmManager.OnAlarmListener? = null
+     private fun cancelSleepDeadline() {
++        if (Build.VERSION.SDK_INT < 24) return
+         sleepDeadlineAlarm?.let { getSystemService(android.app.AlarmManager::class.java).cancel(it) }
+         sleepDeadlineAlarm = null
+     }
+     private fun scheduleSleepDeadline(deadline: Long, expire: () -> Unit) {
+         cancelSleepDeadline()
++        if (Build.VERSION.SDK_INT < 24) return // Playback service also tracks the elapsed deadline.
+         val listener = android.app.AlarmManager.OnAlarmListener { expire() }
+         sleepDeadlineAlarm = listener
+         runCatching {
+@@ -1312,7 +1314,7 @@ class MusicService :
+     private fun startForegroundNotification() {
+         try {
+             val notificationManager = getSystemService(NotificationManager::class.java)
+-            notificationManager?.createNotificationChannel(
++            if (Build.VERSION.SDK_INT >= 26) notificationManager?.createNotificationChannel(
+                 NotificationChannel(
+                     CHANNEL_ID,
+                     getString(R.string.music_player),
+@@ -1483,7 +1485,9 @@ class MusicService :
+     /** Manages audio focus and the Wi-Fi lock used during playback. */
+     inner class AudioResourceCoordinator {
+ 
++        private val legacyFocus = AudioManager.OnAudioFocusChangeListener { handleAudioFocusChange(it) }
+         fun setupAudioFocusRequest() {
++            if (Build.VERSION.SDK_INT < 26) return
+             audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                 .setAudioAttributes(
+                     android.media.AudioAttributes.Builder()
+@@ -1554,6 +1558,11 @@ class MusicService :
+         fun requestAudioFocus(): FocusRequestResult {
+             if (hasAudioFocus) return FocusRequestResult.GRANTED
+ 
++            if (Build.VERSION.SDK_INT < 26) {
++                hasAudioFocus = audioManager.requestAudioFocus(legacyFocus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
++                audioFocusRequestOutstanding = hasAudioFocus
++                return if (hasAudioFocus) FocusRequestResult.GRANTED else FocusRequestResult.DENIED
++            }
+             audioFocusRequest?.let { request ->
+                 val result = audioManager.requestAudioFocus(request)
+                 return when (result) {
+@@ -1581,7 +1590,8 @@ class MusicService :
+ 
+         fun abandonAudioFocus() {
+             if (audioFocusRequestOutstanding) {
+-                audioFocusRequest?.let(audioManager::abandonAudioFocusRequest)
++                if (Build.VERSION.SDK_INT < 26) audioManager.abandonAudioFocus(legacyFocus)
++                else audioFocusRequest?.let(audioManager::abandonAudioFocusRequest)
+             }
+             audioFocusRequestOutstanding = false
+             hasAudioFocus = false
+@@ -2616,10 +2626,28 @@ class MusicService :
+     @Volatile private var cachedDisableLoadMoreWhenRepeatAll = false
+     @Volatile private var cachedPersistentQueue = true
+ 
++    // Android 11 System UI reads this URI separately from the media session.
++    // Grant only the displayed cover to the system package, never the audio URI.
++    private var systemCover: android.net.Uri? = null
++    private fun shareCover(uri: android.net.Uri?) {
++        val cover = uri?.takeIf { it.scheme == "content" && it.authority == "$packageName.artwork" && it.pathSegments.firstOrNull() == "track" }
++        if (cover == systemCover) return
++        systemCover?.let { old -> runCatching { revokeUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
++        systemCover = null
++        if (cover != null) runCatching {
++            val target = packageManager.getApplicationInfo("com.android.systemui", 0)
++            if ((target.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0) {
++                grantUriPermission(target.packageName, cover, Intent.FLAG_GRANT_READ_URI_PERMISSION)
++                systemCover = cover
++            }
++        }
++    }
++
+     override fun onMediaItemTransition(
+         mediaItem: MediaItem?,
+         reason: Int,
+     ) {
++        shareCover(mediaItem?.mediaMetadata?.artworkUri)
+         mediaItem?.mediaId?.let { getSharedPreferences("lunera", 0).edit().putString("last_track", it).apply() }
+         // A failed transition may need standard audio once. Let a later visit to
+         // that track try the preferred lossless source again without restarting.
+@@ -3636,11 +3664,6 @@ class MusicService :
+                         org.grimmoir.lunera.playback.audio.PcmProcessingAudioSink(sink) { cachedOffloadEnabled && !analysisOnly }
+                     }
+             }.apply {
+-                // Platform MediaCodec has no ALAC decoder on most Android devices (no AOSP
+-                // one exists at all). ON tries the platform decoder first per format and
+-                // only falls back to NextRenderersFactory's bundled FfmpegAudioRenderer —
+-                // this doesn't change decode for any format a device already handles.
+-                setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+                 setEnableDecoderFallback(true)
+             }
+     }
+@@ -3717,6 +3740,7 @@ class MusicService :
+     private val queueRepository = QueuePersistenceRepository()
+ 
+     override fun onDestroy() {
++        shareCover(null)
+         isRunning = false
+         listens.update(null, false, false, android.os.SystemClock.elapsedRealtime())
+ 
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/playback/dj/LibraryAnalysis.kt b/app/src/main/kotlin/org/grimmoir/lunera/playback/dj/LibraryAnalysis.kt
+index f9e76b0..a089f63 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/playback/dj/LibraryAnalysis.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/playback/dj/LibraryAnalysis.kt
+@@ -125,7 +125,7 @@ object LibraryAnalysis {
+ 
+     private fun notify(context: Context, progress: Progress) {
+         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+-        manager.createNotificationChannel(
++        if (android.os.Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
+             NotificationChannel(CHANNEL_ID, context.getString(R.string.analysis_channel), NotificationManager.IMPORTANCE_LOW)
+                 .apply { setShowBadge(false) },
+         )
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/playback/smart/BeatTracker.kt b/app/src/main/kotlin/org/grimmoir/lunera/playback/smart/BeatTracker.kt
+index ee08ceb..f060588 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/playback/smart/BeatTracker.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/playback/smart/BeatTracker.kt
+@@ -55,6 +55,7 @@ class BeatTracker(private val context: Context) {
+ 
+     /** Parsing the graph is far too expensive to repeat per track, so one session is kept. */
+     private fun session(): OrtSession? {
++        if (!org.grimmoir.lunera.LitePrefs.NATIVE_ANALYSIS) return null
+         session?.let { return it }
+         synchronized(lock) {
+             session?.let { return it }
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/playback/smart/DemucsSeparator.kt b/app/src/main/kotlin/org/grimmoir/lunera/playback/smart/DemucsSeparator.kt
+index 2815539..61245d6 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/playback/smart/DemucsSeparator.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/playback/smart/DemucsSeparator.kt
+@@ -86,6 +86,7 @@ internal class DemucsSeparator(private val context: Context) : AutoCloseable {
+     private var contract: Contract? = null
+ 
+     private fun open(): Boolean {
++        if (!org.grimmoir.lunera.LitePrefs.NATIVE_ANALYSIS) return false
+         if (session != null) return true
+         if (!DemucsModel.isInstalled(context)) return false
+         return runCatching {
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/playback/smart/VocalTracker.kt b/app/src/main/kotlin/org/grimmoir/lunera/playback/smart/VocalTracker.kt
+index 95afa0a..ac286e2 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/playback/smart/VocalTracker.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/playback/smart/VocalTracker.kt
+@@ -91,6 +91,7 @@ class VocalTracker(private val context: Context) {
+     private val lock = Any()
+ 
+     private fun session(): OrtSession? {
++        if (!org.grimmoir.lunera.LitePrefs.NATIVE_ANALYSIS) return null
+         session?.let { return it }
+         synchronized(lock) {
+             session?.let { return it }
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/ArtworkMeshBackground.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/ArtworkMeshBackground.kt
+index 554dc4a..8dce351 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/ArtworkMeshBackground.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/ArtworkMeshBackground.kt
+@@ -109,70 +109,19 @@ fun ArtworkMeshBackground(
+     paused: () -> Boolean = { false },
+     appearance: PlaylistAppearance? = null,
+ ) {
+-    val lifecycle = LocalLifecycleOwner.current.lifecycle
+-    val reduceMotion by rememberPreference(ReduceDynamicBlurKey, false)
+-    val isPaused by rememberUpdatedState(paused)
+     // Playlist pages (those passing an appearance) get a livelier mesh than the raw cover average.
+     val palette = (appearance?.mesh ?: rememberMeshPalette(imageUrl)).let { sampled ->
+         if (appearance == null) sampled else remember(sampled) { sampled.lifted(PlaylistMeshLift) }
+     }
+-    val latestPalette by rememberUpdatedState(palette)
+-    val navAnimating = artworkTransitionRunning()
+-    val isNavigating by rememberUpdatedState(navAnimating)
+-    val mesh = remember { ArtworkMesh() }
+-    val bitmaps = remember(mesh) {
+-        val first = IntArray(mesh.width * mesh.height)
+-        mesh.render(palette, 0f, first)
+-        List(2) {
+-            Bitmap.createBitmap(mesh.width, mesh.height, Bitmap.Config.ARGB_8888)
+-                .also { it.setPixels(first, 0, mesh.width, 0, 0, mesh.width, mesh.height) }
+-        }
+-    }
+-    val images = remember(bitmaps) { bitmaps.map(Bitmap::asImageBitmap) }
+-    val displayed = remember(images) { mutableStateOf(images.first()) }
+-
+-    LaunchedEffect(mesh, bitmaps, lifecycle, reduceMotion) {
++    val still = remember(palette) {
++        val mesh = ArtworkMesh()
+         val pixels = IntArray(mesh.width * mesh.height)
+-        var phase = 0f
+-        var nextBitmap = 1
+-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+-            var previousFrame = 0L
+-            var lastRendered = 0L
+-            while (true) {
+-                val frame = withFrameNanos { it }
+-                if (lastRendered != 0L && (isPaused() || isNavigating)) {
+-                    snapshotFlow { isPaused() || isNavigating }.first { !it }
+-                    previousFrame = 0L
+-                    continue
+-                }
+-                if (frame - lastRendered < 33_000_000L) continue
+-                val elapsed = if (previousFrame == 0L) 0f else ((frame - previousFrame) / 1_000_000_000f).coerceIn(0f, .1f)
+-                previousFrame = frame
+-                lastRendered = frame
+-                val durationScale = currentCoroutineContext()[MotionDurationScale]
+-                val systemScale = durationScale?.scaleFactor ?: 1f
+-                val animate = !reduceMotion && systemScale > 0f
+-                if (animate) phase = (phase + ArtworkMesh.RadiansPerSecond * elapsed / systemScale) % ArtworkMesh.PhasePeriod
+-                val bitmap = bitmaps[nextBitmap]
+-                val renderedPalette = latestPalette
+-                withContext(Dispatchers.Default) {
+-                    mesh.render(renderedPalette, phase, pixels)
+-                    bitmap.setPixels(pixels, 0, mesh.width, 0, 0, mesh.width, mesh.height)
+-                }
+-                displayed.value = images[nextBitmap]
+-                nextBitmap = 1 - nextBitmap
+-                if (!animate) {
+-                    snapshotFlow { latestPalette to (durationScale?.scaleFactor ?: 1f) }
+-                        .first { (nextPalette, nextScale) -> nextPalette != renderedPalette || nextScale != systemScale }
+-                    previousFrame = 0L
+-                }
+-            }
+-        }
++        mesh.render(palette, 0f, pixels)
++        Bitmap.createBitmap(pixels, mesh.width, mesh.height, Bitmap.Config.ARGB_8888).asImageBitmap()
+     }
+-
+     Canvas(modifier.fillMaxSize()) {
+         drawImage(
+-            image = displayed.value,
++            image = still,
+             dstSize = IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1)),
+             filterQuality = FilterQuality.High,
+         )
+@@ -199,7 +148,7 @@ private fun ArtworkMeshPalette.lifted(amount: Float): ArtworkMeshPalette {
+ private fun meshPalette(image: Image): ArtworkMeshPalette {
+     val original = image.toBitmap()
+     val resized = Bitmap.createScaledBitmap(original, 160, 160, true)
+-    val software = if (resized.config == Bitmap.Config.HARDWARE) resized.copy(Bitmap.Config.ARGB_8888, false) else resized
++    val software = if (android.os.Build.VERSION.SDK_INT >= 26 && resized.config == Bitmap.Config.HARDWARE) resized.copy(Bitmap.Config.ARGB_8888, false) else resized
+     try {
+         val pixels = IntArray(160 * 160)
+         software.getPixels(pixels, 0, 160, 0, 0, 160, 160)
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/ChromeToneSampler.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/ChromeToneSampler.kt
+index 978de00..cc4ad98 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/ChromeToneSampler.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/ChromeToneSampler.kt
+@@ -91,64 +91,11 @@ private const val COOLDOWN_MS = 400L
+ 
+ @Composable
+ fun rememberChromeToneState(): ChromeToneState {
+-    val context = LocalContext.current
+-    val density = LocalDensity.current
+-    val lifecycle = LocalLifecycleOwner.current.lifecycle
+-    val state = remember { ChromeToneState() }
+-    val bandPx = with(density) { BAND_DP.dp.roundToPx() }
+-    val insetPx = with(density) { INSET_DP.dp.roundToPx() }
+-
+-    LaunchedEffect(state, lifecycle) {
+-        val window = context.findActivity()?.window ?: return@LaunchedEffect
+-        var pending: Boolean? = null
+-        var pendingCount = 0
+-        var lastSwitchAt = 0L
+-        var interval = CONFIRM_MS
+-        while (true) {
+-            delay(interval)
+-            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+-                interval = IDLE_MS
+-                continue
+-            }
+-            val rect = state.sampleRect(bandPx, insetPx) ?: continue
+-            val lstar = withTimeoutOrNull(TIMEOUT_MS) { state.capture(window, rect) }?.let(::yToLstar) ?: continue
+-
+-            val current = state.dark
+-            if (current == null) {
+-                // First reading: decide outright, no hysteresis to honour yet.
+-                state.dark = lstar < MID_LSTAR
+-                lastSwitchAt = SystemClock.uptimeMillis()
+-                interval = IDLE_MS
+-                continue
+-            }
+-            val threshold = if (current) MID_LSTAR + DEADBAND_LSTAR else MID_LSTAR - DEADBAND_LSTAR
+-            val want = if (current) lstar <= threshold else lstar < threshold
+-            if (want == current) {
+-                pending = null
+-                pendingCount = 0
+-                interval = if (abs(lstar - threshold) < NEAR_BAND_LSTAR) NEAR_MS else IDLE_MS
+-                continue
+-            }
+-            interval = CONFIRM_MS
+-            if (pending != want) {
+-                pending = want
+-                pendingCount = 1
+-            } else {
+-                pendingCount++
+-            }
+-            if (pendingCount < CONFIRM_COUNT) continue
+-            val now = SystemClock.uptimeMillis()
+-            if (now - lastSwitchAt < COOLDOWN_MS) continue
+-            state.dark = want
+-            pendingCount = 0
+-            lastSwitchAt = now
+-        }
+-    }
+-    return state
++    return remember { ChromeToneState() }
+ }
+ 
+ /** One PixelCopy of [rect]; linear-light mean luminance, or null on any failure. */
+-private suspend fun ChromeToneState.capture(window: Window, rect: Rect): Float? =
++private suspend fun ChromeToneState.capture(window: Window, rect: Rect): Float? = if (android.os.Build.VERSION.SDK_INT < 26) null else
+     suspendCancellableCoroutine { cont ->
+         val bmp = ensureBitmap()
+         val launched = try {
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/GlassEffect.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/GlassEffect.kt
+index f1c026c..1f72143 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/GlassEffect.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/GlassEffect.kt
+@@ -182,7 +182,7 @@ fun isLowRamDevice(): Boolean {
+ 
+ /** Combines the API-level check with the low-RAM device check; use this to gate glass. */
+ @Composable
+-fun isGlassAllowed(): Boolean = isGlassSupported() && !isLowRamDevice()
++fun isGlassAllowed(): Boolean = false
+ 
+ /** Maps the 0..2 vibrancy preference to a saturation multiplier. */
+ fun glassSaturation(vibrancy: Float): Float = 1f + 0.5f * vibrancy.coerceIn(0f, 2f)
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/HomeImageBackground.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/HomeImageBackground.kt
+index 92a10b5..3d05875 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/HomeImageBackground.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/HomeImageBackground.kt
+@@ -65,7 +65,6 @@ fun rememberHomeBackgroundTargetSize(quality: Float): Pair<Int, Int> {
+ }
+ 
+ /** Process-wide: the intro blur ramp plays only the first time this session. */
+-private var blurAnimatedThisSession = false
+ 
+ /** True when a custom image or background color is set. */
+ @Composable
+@@ -101,7 +100,6 @@ fun BoxScope.HomeImageBackground(
+     val (blur) = rememberPreference(HomeBackgroundBlurKey, 48f)
+     val (userDim) = rememberPreference(HomeBackgroundDimKey, 0.4f)
+     val dim = .56f + .44f * userDim.coerceIn(0f, 1f)
+-    val (animate) = rememberPreference(HomeBackgroundAnimateKey, false)
+     val (isVideo) = rememberPreference(HomeBackgroundIsVideoKey, false)
+     if (!enabled || path.isEmpty()) {
+         // Keep the user's solid background color visible when no image is set.
+@@ -112,31 +110,7 @@ fun BoxScope.HomeImageBackground(
+         return
+     }
+ 
+-    if (isVideo) {
+-        // The video already moves, so do not animate its blur as well.
+-        HomeVideoBackground(path = path, blur = blur, dim = dim, withGradient = withGradient)
+-        return
+-    }
+-
+-    // Play the intro reveal once per app session.
+-    val shouldAnimate = animate && !blurAnimatedThisSession
+-    var appeared by remember { mutableStateOf(!shouldAnimate) }
+-    LaunchedEffect(shouldAnimate) {
+-        if (shouldAnimate) {
+-            appeared = true
+-            blurAnimatedThisSession = true
+-        }
+-    }
+-    // The blur radius is fixed in the cached bitmap, so the intro animates its opacity.
+-    val introAlpha by animateFloatAsState(
+-        targetValue = if (appeared && contentLoaded) 1f else 0f,
+-        // Long, gentle ease-out (easeOutExpo-like) for a fluid, unhurried settle.
+-        animationSpec = tween(
+-            durationMillis = 2200,
+-            easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f),
+-        ),
+-        label = "homeBgIntro",
+-    )
++    if (isVideo) return
+ 
+     // BlurredBackdropImage bakes and caches the blur off the UI thread.
+     val (quality) = rememberPreference(HomeBackgroundQualityKey, 1f)
+@@ -161,8 +135,7 @@ fun BoxScope.HomeImageBackground(
+         contentScale = ContentScale.Crop,
+         alignment = Alignment.Center,
+         modifier = Modifier
+-            .matchParentSize()
+-            .then(if (animate) Modifier.graphicsLayer { alpha = introAlpha } else Modifier),
++            .matchParentSize(),
+     )
+     Box(
+         modifier = Modifier
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/ItemThumbnails.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/ItemThumbnails.kt
+index a620f53..55b98a0 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/ItemThumbnails.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/ItemThumbnails.kt
+@@ -122,8 +122,8 @@ fun ItemThumbnail(
+             // Offline misses are possible when this exact resized URL was never fetched.
+             .diskCacheKey(resolvedUrl)
+             .size(CoilSize(actualTargetSizePx, actualTargetSizePx))
+-            .allowHardware(true)
+-            .bitmapConfig(android.graphics.Bitmap.Config.HARDWARE)
++            .allowHardware(android.os.Build.VERSION.SDK_INT >= 26)
++            .bitmapConfig(if (android.os.Build.VERSION.SDK_INT >= 26) android.graphics.Bitmap.Config.HARDWARE else android.graphics.Bitmap.Config.ARGB_8888)
+             .crossfade(false)
+             .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
+             .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/LuneraIntro.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/LuneraIntro.kt
+deleted file mode 100644
+index 31480af..0000000
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/LuneraIntro.kt
++++ /dev/null
+@@ -1,174 +0,0 @@
+-/**
+- * Convx Project (C) 2026
+- * Licensed under GPL-3.0 | See git history for contributors
+- */
+-
+-package org.grimmoir.lunera.ui.component
+-
+-import android.provider.Settings
+-import android.view.HapticFeedbackConstants
+-import androidx.compose.foundation.Canvas
+-import androidx.compose.foundation.layout.fillMaxSize
+-import androidx.compose.runtime.Composable
+-import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.mutableFloatStateOf
+-import androidx.compose.runtime.remember
+-import androidx.compose.runtime.withFrameNanos
+-import androidx.compose.ui.Modifier
+-import androidx.compose.ui.geometry.Offset
+-import androidx.compose.ui.geometry.Rect
+-import androidx.compose.ui.graphics.ClipOp
+-import androidx.compose.ui.graphics.Color
+-import androidx.compose.ui.graphics.Path
+-import androidx.compose.ui.graphics.PathFillType
+-import androidx.compose.ui.graphics.graphicsLayer
+-import androidx.compose.ui.graphics.drawscope.Stroke
+-import androidx.compose.ui.graphics.drawscope.clipPath
+-import androidx.compose.ui.graphics.drawscope.rotate
+-import androidx.compose.ui.graphics.drawscope.scale
+-import androidx.compose.ui.graphics.drawscope.translate
+-import androidx.compose.ui.graphics.vector.ImageVector
+-import androidx.compose.ui.graphics.vector.VectorPath
+-import androidx.compose.ui.graphics.vector.toPath
+-import androidx.compose.ui.input.pointer.pointerInput
+-import androidx.compose.ui.platform.LocalContext
+-import androidx.compose.ui.platform.LocalView
+-import androidx.compose.ui.res.vectorResource
+-import androidx.compose.ui.unit.dp
+-import org.grimmoir.lunera.R
+-import org.grimmoir.lunera.ui.utils.IntroFrameClock
+-import kotlin.math.PI
+-import kotlin.math.hypot
+-import kotlin.math.pow
+-import kotlin.math.sin
+-
+-/**
+- * Cold-start intro, drawn over the already-composed app: a white disc springs in carrying the
+- * black monogram, beats twice (with ripples and a haptic tick each), then zooms through the
+- * camera -- the monogram outgrowing the disc for a layered tunnel -- and a hole opens from the
+- * centre onto the live app underneath. One clock drives every layer, so it holds the display's
+- * refresh rate with no per-phase animation state.
+- *
+- * Display timestamps keep the duration bounded even if startup misses frames. Only the canvas
+- * reads the clock, avoiding per-frame recomposition of the app beneath it. Skipped outright
+- * when the system animator scale is 0 (reduced motion).
+- */
+-@Composable
+-fun LuneraIntro(onFinished: () -> Unit) {
+-    val context = LocalContext.current
+-    val view = LocalView.current
+-    val reducedMotion = remember {
+-        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+-    }
+-    val clock = remember { mutableFloatStateOf(0f) }
+-    LaunchedEffect(Unit) {
+-        if (!reducedMotion) {
+-            val frameClock = IntroFrameClock(TOTAL_MS)
+-            while (clock.floatValue < TOTAL_MS) {
+-                val now = withFrameNanos { it }
+-                val before = clock.floatValue
+-                val after = frameClock.frame(now)
+-                clock.floatValue = after
+-                // Do not replay old beats together after a stalled frame.
+-                if (BEATS_MS.any { it > before && it <= after && after - it <= PULSE_MS }) {
+-                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+-                }
+-            }
+-        }
+-        onFinished()
+-    }
+-    if (reducedMotion) return
+-
+-    // The monogram as a raw path in its 24x24 viewport, drawn under a canvas scale. A
+-    // VectorPainter caches a bitmap at its draw size, and this glyph changes size every
+-    // frame (up to ~17x in the zoom) -- that re-rasterised into a fresh, eventually
+-    // multi-megapixel bitmap per frame, which is what made the intro stutter.
+-    val logoVector = ImageVector.vectorResource(R.drawable.lunera_logo)
+-    val logo = remember(logoVector) {
+-        Path().apply {
+-            fillType = PathFillType.EvenOdd
+-            logoVector.root.filterIsInstance<VectorPath>().forEach { addPath(it.pathData.toPath()) }
+-        }
+-    }
+-    val logoViewport = logoVector.viewportWidth
+-    val hole = remember { Path() }
+-    Canvas(
+-        Modifier
+-            .fillMaxSize()
+-            // Isolate the animated canvas so its draw invalidations do not
+-            // re-record the full music UI and glass sources underneath it.
+-            .graphicsLayer()
+-            // Swallow touches until the app is revealed.
+-            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
+-    ) {
+-        val t = clock.floatValue
+-        val c = center
+-        val r0 = 52.dp.toPx()
+-        val cover = hypot(size.width, size.height) / 2f * 1.05f
+-
+-        // The reveal is a hole clipped out of everything below, so the app shows through
+-        // without a full-screen offscreen layer and BlendMode.Clear.
+-        val holeR = cover * outCubic(phase(t, REVEAL_START, TOTAL_MS))
+-        hole.reset()
+-        if (holeR > 0f) hole.addOval(Rect(c, holeR))
+-        clipPath(hole, ClipOp.Difference) {
+-            drawRect(Color.Black)
+-
+-            // Ripples, under the disc.
+-            BEATS_MS.forEach { beat ->
+-                val x = (t - beat) / RIPPLE_MS
+-                if (x in 0f..1f) {
+-                    drawCircle(
+-                        color = Color.White.copy(alpha = 0.45f * (1f - x)),
+-                        radius = r0 * (1f + 2.4f * outCubic(x)),
+-                        center = c,
+-                        style = Stroke(width = 2.dp.toPx() * (1f - 0.6f * x)),
+-                    )
+-                }
+-            }
+-
+-            val beat = BEATS_MS.sumOf { pulse(t - it).toDouble() }.toFloat()
+-            val zoom = inCubic(phase(t, ZOOM_START, ZOOM_END))
+-            val discIn = outBack(phase(t, 0f, 450f))
+-            val discR = r0 * discIn * (1f + 0.09f * beat) + (cover - r0) * zoom
+-            drawCircle(Color.White, radius = discR.coerceAtLeast(0f), center = c)
+-
+-            val glyphIn = phase(t, 100f, 550f)
+-            // Grows faster than the disc while zooming, so black strokes sweep past the camera.
+-            val glyph = r0 * 2f * 0.64f * outBack(glyphIn) * (1f + 0.09f * beat) *
+-                (1f + 16f * zoom.pow(1.6f))
+-            val spin = -140f * (1f - outCubic(glyphIn)) + 35f * zoom
+-            if (glyph > 0f) {
+-                rotate(spin, pivot = c) {
+-                    translate(c.x - glyph / 2f, c.y - glyph / 2f) {
+-                        scale(glyph / logoViewport, pivot = Offset.Zero) { drawPath(logo, Color(0xFFDC143C)) }
+-                    }
+-                }
+-            }
+-        }
+-    }
+-}
+-
+-private const val TOTAL_MS = 1700f
+-private const val ZOOM_START = 1000f
+-private const val ZOOM_END = 1480f
+-private const val REVEAL_START = 1400f
+-private const val RIPPLE_MS = 600f
+-private const val PULSE_MS = 220f
+-
+-/** Two eighth notes at 120 BPM: a "da-dum". */
+-private val BEATS_MS = listOf(600f, 850f)
+-
+-private fun phase(t: Float, start: Float, end: Float) = ((t - start) / (end - start)).coerceIn(0f, 1f)
+-
+-private fun pulse(dt: Float) = if (dt in 0f..PULSE_MS) sin(PI.toFloat() * dt / PULSE_MS) else 0f
+-
+-private fun outCubic(x: Float) = 1f - (1f - x).pow(3)
+-
+-private fun inCubic(x: Float) = x * x * x
+-
+-private fun outBack(x: Float): Float {
+-    val c1 = 1.70158f
+-    val c3 = c1 + 1f
+-    return 1f + c3 * (x - 1f).pow(3) + c1 * (x - 1f).pow(2)
+-}
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/Lyrics.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/Lyrics.kt
+index 456b716..896e84f 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/Lyrics.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/Lyrics.kt
+@@ -469,7 +469,7 @@ fun Lyrics(
+     val isLyricsProviderShown = lyricsEntity?.provider != null && lyricsEntity?.provider != "Unknown" && !isSelectionModeActive
+     val usesArchiveTuneRenderer = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+         lyricsAnimationStyle == LyricsAnimationStyle.ARCHIVE_TUNE &&
+-        lines.hasKaraokeTimings()
++        android.os.Build.VERSION.SDK_INT >= 29 && lines.hasKaraokeTimings()
+     val usesFlamingoRenderer = lyricsAnimationStyle == LyricsAnimationStyle.FLAMINGO && lines.isNotEmpty()
+     val hasProviderRow = isLyricsProviderShown && !usesArchiveTuneRenderer && !usesFlamingoRenderer
+ 
+@@ -1489,18 +1489,6 @@ fun Lyrics(
+                                 )
+                             }
+ 
+-                            LaunchedEffect(Unit) {
+-                                while (true) {
+-                                    pulseProgress.animateTo(
+-                                        targetValue = 1f,
+-                                        animationSpec = tween(
+-                                            durationMillis = 3000,
+-                                            easing = LinearEasing
+-                                        )
+-                                    )
+-                                    pulseProgress.snapTo(0f)
+-                                }
+-                            }
+ 
+                             val fill = fillProgress.value
+                             val pulse = pulseProgress.value
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/MetroLyrics.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/MetroLyrics.kt
+index 2cae44c..b8c6134 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/MetroLyrics.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/MetroLyrics.kt
+@@ -350,6 +350,7 @@ private fun WordLevelCanvasLyrics(
+             var lastUpdateTime = System.currentTimeMillis()
+ 
+             while (isActive) {
++                kotlinx.coroutines.delay(125L)
+                 withFrameMillis {
+                     val now = System.currentTimeMillis()
+                     val playerPos = playerConnection.player.currentPosition
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/PlayingIndicator.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/PlayingIndicator.kt
+index 1824270..a6b4c86 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/PlayingIndicator.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/PlayingIndicator.kt
+@@ -28,16 +28,10 @@ fun PlayingIndicator(
+     barWidth: Dp = 4.dp,
+     cornerRadius: Dp = ThumbnailCornerRadius,
+ ) {
+-    val motion = rememberInfiniteTransition(label = "Playing")
+-    val phase = motion.animateFloat(
+-        initialValue = 0f, targetValue = 6.2831855f,
+-        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "Beat",
+-    )
+-    // Only the artwork layer redraws on each animation frame.
+     Canvas(modifier.width(barWidth * bars + 4.dp * (bars - 1)).graphicsLayer()) {
+         val radius = CornerRadius(cornerRadius.toPx())
+         repeat(bars) { i ->
+-            val fraction = .6f + .34f * sin(phase.value * (2 + i % 3) + i * 2f)
++            val fraction = .6f + .34f * sin(i * 2f)
+             val height = size.height * fraction
+             drawRoundRect(color, Offset(i * (barWidth + 4.dp).toPx(), size.height - height),
+                 size.copy(width = barWidth.toPx(), height = height), radius)
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/WaveformSeekBar.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/WaveformSeekBar.kt
+index 8ea6315..ec8926a 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/WaveformSeekBar.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/WaveformSeekBar.kt
+@@ -171,7 +171,7 @@ fun rememberPlaybackFraction(player: Player, isPlaying: Boolean): State<Float> {
+     return fraction
+ }
+ 
+-private const val PlayingPollIntervalMs = 100L
++private const val PlayingPollIntervalMs = 1000L
+ 
+ /** Slow enough to keep the app idle, fast enough that a scrub while paused tracks. */
+ private const val PausedPollIntervalMs = 250L
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/FullscreenVideoHost.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/FullscreenVideoHost.kt
+index 22a76c2..03043fb 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/FullscreenVideoHost.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/FullscreenVideoHost.kt
+@@ -71,7 +71,7 @@ internal val LocalFullscreenVideo = staticCompositionLocalOf<FullscreenVideoStat
+ internal fun FullscreenVideoOverlay(state: FullscreenVideoState) {
+     val session = state.session ?: return
+     val reduceMotion by rememberPreference(ReduceDynamicBlurKey, false)
+-    val reduced = reduceMotion || !android.animation.ValueAnimator.areAnimatorsEnabled()
++    val reduced = reduceMotion || !(android.os.Build.VERSION.SDK_INT >= 26 && android.animation.ValueAnimator.areAnimatorsEnabled())
+     LaunchedEffect(session) {
+         session.connection.mediaMetadata.collect { metadata ->
+             if (metadata != null && metadata.id != session.stream.mediaId) state.close()
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Player.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Player.kt
+index c4431e5..81873fa 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Player.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Player.kt
+@@ -775,7 +775,7 @@ fun BottomSheetPlayer(
+         if (!isCasting && isPlaying) {
+             playbackUiLifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                 while (isActive) {
+-                    delay(if (state.isCollapsed) 250L else 100L)
++                    delay(1000L)
+                     if (sliderPosition == null) { // Only update if user isn't dragging
+                         position = playerConnection.player.currentPosition
+                         duration = playerConnection.player.duration
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/PlayerAuxiliaryPages.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/PlayerAuxiliaryPages.kt
+index 5f22ea5..20d05bb 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/PlayerAuxiliaryPages.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/PlayerAuxiliaryPages.kt
+@@ -142,7 +142,7 @@ internal fun ClassicPageRegion(
+     page: @Composable (PlayerInternalState) -> Unit,
+ ) {
+     val reduceMotion by rememberPreference(ReduceDynamicBlurKey, false)
+-    val systemAnimations = android.animation.ValueAnimator.areAnimatorsEnabled()
++    val systemAnimations = (android.os.Build.VERSION.SDK_INT >= 26 && android.animation.ValueAnimator.areAnimatorsEnabled())
+     val reduced = reduceMotion || !systemAnimations
+     AnimatedContent(
+         targetState = if (pages.showing) pages.value else PlayerInternalState.COVER,
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/PlayerCoverStyle.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/PlayerCoverStyle.kt
+index 9e37d7f..423ea08 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/PlayerCoverStyle.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/PlayerCoverStyle.kt
+@@ -119,28 +119,7 @@ internal fun PlayerArtworkStyle.coverStyle(): PlayerCoverStyle = when (this) {
+ @Composable
+ internal fun Modifier.coverMorph(style: PlayerCoverStyle): Modifier =
+     if (style.morph == CoverMorph.SHARED) auxiliaryArtworkMorph() else this
+-
+-/**
+- * Shared by the big cover and the header cover so a record keeps turning as it shrinks.
+- *
+- * The angle comes from the frame clock, which every caller reads, not from a transition each
+- * caller starts for itself: two transitions begin at different moments, so swapping the big
+- * cover for the header one (or back) jumped the record to a different angle.
+- */
++/** Keep all cover shapes stationary in Lite. */
+ @Composable
+ internal fun rememberCoverRotation(style: PlayerCoverStyle, isPlaying: Boolean): State<Float> =
+-    if (isPlaying && style.spins) {
+-        val angle = remember { mutableFloatStateOf(0f) }
+-        androidx.compose.runtime.LaunchedEffect(Unit) {
+-            while (true) {
+-                androidx.compose.runtime.withFrameMillis { frame ->
+-                    angle.floatValue = (frame % CoverRotationMillis) / CoverRotationMillis.toFloat() * 360f
+-                }
+-            }
+-        }
+-        angle
+-    } else {
+-        remember { mutableFloatStateOf(0f) }
+-    }
+-
+-private const val CoverRotationMillis = 20_000L
++    remember { mutableFloatStateOf(0f) }
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Player_v2.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Player_v2.kt
+index fa762c9..0b84a6c 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Player_v2.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Player_v2.kt
+@@ -603,7 +603,7 @@ private fun PlayerV2Content(
+                 duration = if (rawDuration == C.TIME_UNSET || rawDuration < 0) {
+                     (mediaMetadata?.duration?.takeIf { it > 0 } ?: 0) * 1000L
+                 } else rawDuration
+-                delay(if (isPlaying) 50L else 500L)
++                delay(1000L)
+             }
+         }
+     }
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Thumbnail.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Thumbnail.kt
+index bef22c5..d58906d 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Thumbnail.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Thumbnail.kt
+@@ -758,24 +758,7 @@ private fun HiddenThumbnailPlaceholder(
+     }
+ }
+ 
+-/** Mesh resolution for the API<33 ripple-warp fallback. */
+-private const val MESH_COLS = 8
+-private const val MESH_ROWS = 8
+-
+-/** How far a mesh vertex moves at the peak of the ripple (fallback path). */
+-private val RIPPLE_MAX_DISPLACEMENT = 14.dp
+-
+-/** How many ripple rings fit across the artwork's radius (fallback path). */
+-private const val RIPPLE_RINGS = 3.0
+-
+-/** Keep only the outgoing and current covers; let GC reclaim bitmaps after drawing ends. */
+-private const val MAX_CACHED_COVERS = 2
+-
+-/**
+- * Cached artwork transition. API 33+ uses an AGSL noise-field melt; older
+- * devices use a bitmap-mesh ripple. The warp is content-agnostic because album
+- * covers do not share features that a correspondence-based morph could align.
+- */
++/** Static cover, retaining each supported crop mode and fallback URL. */
+ @Composable
+ internal fun ThumbnailImage(
+     artworkUri: String?,
+@@ -791,160 +774,17 @@ internal fun ThumbnailImage(
+     morphOnChange: Boolean = true,
+     bitmapStore: org.grimmoir.lunera.artwork.ArtworkBitmapStore? = null,
+ ) {
+-    // Keep the transition visible without letting long audio crossfades make it drag on.
+-    val resolvedCrossfadeMillis = crossfadeMillis.coerceIn(450, 8_000)
+     val context = LocalContext.current
+-    val density = androidx.compose.ui.platform.LocalDensity.current
+-    val shaderMorphSupported = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+-
+-    var boxSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+-    var currentUrl by remember { mutableStateOf(artworkUri) }
+-    var currentKey by remember { mutableStateOf(contentKey) }
+-    var outgoingUrl by remember { mutableStateOf<String?>(null) }
+-    val morph = remember { Animatable(1f) }
+-    // Update shader time only during a transition to avoid idle frame updates.
+-    var timeSeconds by remember { mutableFloatStateOf(0f) }
+-
+-    // Raw decoded covers, keyed by resolved URL (a fallback rung gets its own
+-    // slot rather than overwriting the URL that failed).
+-    val ownedStore = remember { org.grimmoir.lunera.artwork.ArtworkBitmapStore() }
+-    val store = bitmapStore ?: ownedStore
+-    val rawBitmaps = store.images
+-    // The API<33 mesh fallback needs a bitmap matching the destination size; the shader uses raw art.
+-    val scaledBitmaps = remember { androidx.compose.runtime.mutableStateMapOf<String, Bitmap>() }
+-
+-    suspend fun ensureLoaded(url: String?) {
+-        var candidate = url
+-        while (candidate != null && !rawBitmaps.containsKey(candidate)) {
+-            val bitmap = store.load(candidate) { loadArtworkBitmap(context, it) }
+-            if (bitmap != null) {
+-                rawBitmaps[candidate] = bitmap
+-                return
+-            }
+-            candidate = nextThumbnailFallback(candidate)
+-        }
+-    }
+-
+-    LaunchedEffect(artworkUri) {
+-        if (artworkUri == currentUrl) return@LaunchedEffect
+-        if (!morphOnChange) {
+-            outgoingUrl = null
+-            currentUrl = artworkUri
+-            currentKey = contentKey
+-            morph.snapTo(1f)
+-            return@LaunchedEffect
+-        }
+-        if (contentKey != null && contentKey == currentKey) {
+-            // Same song, new URL rung: adopt silently, no self-melt.
+-            currentUrl = artworkUri
+-            return@LaunchedEffect
+-        }
+-        ensureLoaded(artworkUri)
+-        // On interruption, continue from the cover that was mostly visible to avoid a jump.
+-        val interrupted = outgoingUrl != null
+-        if (!interrupted || morph.value >= 0.5f) outgoingUrl = currentUrl
+-        currentUrl = artworkUri
+-        currentKey = contentKey
+-        morph.snapTo(0f)
+-        coroutineScope {
+-            val timeJob = if (shaderMorphSupported) {
+-                launch {
+-                    val start = withFrameNanos { it }
+-                    while (isActive) {
+-                        timeSeconds = (withFrameNanos { it } - start) / 1_000_000_000f
+-                    }
+-                }
+-            } else {
+-                null
+-            }
+-            // Eased at both ends: linear progress made the melt visibly start and stop.
+-            morph.animateTo(1f, animationSpec = tween(resolvedCrossfadeMillis, easing = SeamlessEasing))
+-            timeJob?.cancel()
+-        }
+-        outgoingUrl = null
+-        // Only the just-landed cover matters from here — this is a
+-        // per-composable cache for morph-ready bitmaps, not a general
+-        // image cache (Coil already owns that). Preloaded neighbours are
+-        // spared so the next skip starts warm.
+-        if (bitmapStore == null && rawBitmaps.size > MAX_CACHED_COVERS) {
+-            rawBitmaps.keys.filterNot { it == currentUrl || it in preloadUrls }.forEach { rawBitmaps.remove(it) }
+-        }
+-        val keep = currentUrl
+-        scaledBitmaps.keys.filterNot { keep != null && it.startsWith("$keep@") }
+-            .forEach { scaledBitmaps.remove(it) }
+-    }
+-    LaunchedEffect(Unit) { ensureLoaded(currentUrl) }
+-    // Prerender: decode neighbour covers ahead of the skip so both melt
+-    // endpoints are resident when the transition fires.
+-    LaunchedEffect(preloadUrls) {
+-        preloadUrls.forEach { ensureLoaded(it) }
+-    }
+-
+-    if (!shaderMorphSupported) {
+-        fun scaledKeyFor(url: String) = "$url@${boxSize.width}x${boxSize.height}x$cropArtwork"
+-        LaunchedEffect(rawBitmaps.keys.toSet(), boxSize, cropArtwork) {
+-            if (boxSize.width <= 0 || boxSize.height <= 0) return@LaunchedEffect
+-            for ((url, bitmap) in rawBitmaps) {
+-                val key = scaledKeyFor(url)
+-                if (!scaledBitmaps.containsKey(key)) {
+-                    scaledBitmaps[key] = scaleForMesh(bitmap, boxSize.width, boxSize.height, cropArtwork)
+-                }
+-            }
+-        }
+-
+-        Box(
+-            modifier = modifier
+-                .fillMaxSize()
+-                .background(AppTheme.colorScheme.surfaceVariant)
+-                .onSizeChanged { boxSize = it }
+-        ) {
+-            val outgoingBitmap = outgoingUrl?.let { scaledBitmaps[scaledKeyFor(it)] }
+-            val currentBitmap = currentUrl?.let { scaledBitmaps[scaledKeyFor(it)] }
+-            if (currentBitmap != null || outgoingBitmap != null) {
+-                Canvas(modifier = Modifier.fillMaxSize()) {
+-                    val maxDisplacementPx = with(density) { RIPPLE_MAX_DISPLACEMENT.toPx() }
+-                    val warpAmount = kotlin.math.sin((morph.value * Math.PI).toFloat())
+-                    drawIntoCanvas { canvas ->
+-                        val nativeCanvas = canvas.nativeCanvas
+-                        outgoingBitmap?.let { bitmap ->
+-                            val verts = rippleMesh(size.width, size.height, warpAmount, maxDisplacementPx)
+-                            val paint = android.graphics.Paint().apply {
+-                                isAntiAlias = true
+-                                alpha = ((1f - morph.value) * 255).toInt().coerceIn(0, 255)
+-                            }
+-                            nativeCanvas.drawBitmapMesh(bitmap, MESH_COLS, MESH_ROWS, verts, 0, null, 0, paint)
+-                        }
+-                        currentBitmap?.let { bitmap ->
+-                            val verts = rippleMesh(size.width, size.height, warpAmount, maxDisplacementPx)
+-                            val paint = android.graphics.Paint().apply {
+-                                isAntiAlias = true
+-                                alpha = if (outgoingBitmap != null) {
+-                                    (morph.value * 255).toInt().coerceIn(0, 255)
+-                                } else {
+-                                    255
+-                                }
+-                            }
+-                            nativeCanvas.drawBitmapMesh(bitmap, MESH_COLS, MESH_ROWS, verts, 0, null, 0, paint)
+-                        }
+-                    }
+-                }
+-            }
+-        }
+-        return
+-    }
+-
++    var currentUrl by remember(artworkUri, contentKey) { mutableStateOf(artworkUri) }
+     Box(
+         modifier = modifier
+             .fillMaxSize()
+             .background(AppTheme.colorScheme.surfaceVariant)
+     ) {
+-        // The resting frame: a plain image respecting cropArtwork exactly like
+-        // before. The shader only ever draws on top of this during the brief
+-        // transition window below, so the steady state pays nothing extra.
+         AsyncImage(
+             model = ImageRequest.Builder(context)
+                 .data(currentUrl)
+-                .size(CoilSize.ORIGINAL)
++                .size(768)
+                 .memoryCachePolicy(CachePolicy.ENABLED)
+                 .diskCachePolicy(CachePolicy.ENABLED)
+                 .networkCachePolicy(CachePolicy.ENABLED)
+@@ -958,213 +798,6 @@ internal fun ThumbnailImage(
+             modifier = Modifier.fillMaxSize(),
+         )
+ 
+-        val outgoingBitmap = outgoingUrl?.let { rawBitmaps[it] }
+-        val currentBitmap = currentUrl?.let { rawBitmaps[it] }
+-        if (outgoingBitmap != null && currentBitmap != null) {
+-            // Lambdas, read in the draw phase: passing the values recomposed this whole
+-            // composable every frame of the melt -- up to the full length of a DJ crossfade.
+-            MeltMorphOverlay(
+-                outgoing = outgoingBitmap,
+-                incoming = currentBitmap,
+-                progress = { morph.value },
+-                timeSeconds = { timeSeconds },
+-            )
+-        }
+-    }
+-}
+-
+-/**
+- * The morph itself: one shader draw call blending [outgoing] into [incoming]
+- * as [progress] runs 0→1. See [MELT_SHADER_SOURCE] for the actual displacement
+- * and reveal math — this composable only binds the two bitmaps and uniforms.
+- */
+-@androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.TIRAMISU)
+-@Composable
+-private fun MeltMorphOverlay(outgoing: Bitmap, incoming: Bitmap, progress: () -> Float, timeSeconds: () -> Float) {
+-    val shader = remember { android.graphics.RuntimeShader(MELT_SHADER_SOURCE) }
+-    val outgoingShader = remember(outgoing) {
+-        android.graphics.BitmapShader(outgoing, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+-    }
+-    val incomingShader = remember(incoming) {
+-        android.graphics.BitmapShader(incoming, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+-    }
+-    Canvas(modifier = Modifier.fillMaxSize()) {
+-        if (size.width <= 0f || size.height <= 0f) return@Canvas
+-        shader.setInputShader("tCurrent", outgoingShader)
+-        shader.setInputShader("tNext", incomingShader)
+-        shader.setFloatUniform("uResolution", size.width, size.height)
+-        shader.setFloatUniform("uCurrentSize", outgoing.width.toFloat(), outgoing.height.toFloat())
+-        shader.setFloatUniform("uNextSize", incoming.width.toFloat(), incoming.height.toFloat())
+-        shader.setFloatUniform("uProgress", progress())
+-        shader.setFloatUniform("uIntensity", MeltIntensity)
+-        shader.setFloatUniform("uScale", MeltScale)
+-        shader.setFloatUniform("uAberration", MeltAberration)
+-        shader.setFloatUniform("uTime", timeSeconds())
+-        drawIntoCanvas { canvas ->
+-            val paint = android.graphics.Paint().apply { this.shader = shader }
+-            canvas.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint)
+-        }
+-    }
+-}
+-
+-/** Displacement strength — how far the melt pushes pixels around. */
+-private const val MeltIntensity = 0.55f
+-
+-/** Noise-field frequency — higher reads as finer, more turbulent melt cells. */
+-private const val MeltScale = 2.4f
+-
+-/** RGB-split strength at the midpoint of the transition, fading to none at
+- *  both ends. */
+-private const val MeltAberration = 0.35f
+-
+-/**
+- * AGSL port of React Bits' MorphSlider "melt" fragment shader
+- * (github.com/DavidHDev/react-bits): a shared fbm noise field displaces both
+- * the outgoing and incoming cover, and the SAME noise value gates a
+- * per-pixel reveal threshold against [progress] — so different regions of the
+- * frame cross over at different moments instead of a uniform fade, which is
+- * what actually reads as one image melting into the next rather than two
+- * images cross-faded on top of each other. Chromatic aberration rides
+- * alongside, peaking at the transition's midpoint.
+- */
+-private const val MELT_SHADER_SOURCE = """
+-uniform shader tCurrent;
+-uniform shader tNext;
+-uniform float2 uResolution;
+-uniform float2 uCurrentSize;
+-uniform float2 uNextSize;
+-uniform float uProgress;
+-uniform float uIntensity;
+-uniform float uScale;
+-uniform float uAberration;
+-uniform float uTime;
+-
+-float hash21(float2 p) {
+-    float3 p3 = fract(p.xyx * 0.1031);
+-    p3 += dot(p3, p3.yzx + 33.33);
+-    return fract((p3.x + p3.y) * p3.z);
+-}
+-
+-float noise(float2 p) {
+-    float2 i = floor(p);
+-    float2 f = fract(p);
+-    float2 u = f * f * (3.0 - 2.0 * f);
+-    float a = hash21(i);
+-    float b = hash21(i + float2(1.0, 0.0));
+-    float c = hash21(i + float2(0.0, 1.0));
+-    float d = hash21(i + float2(1.0, 1.0));
+-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+-}
+-
+-float fbm(float2 p) {
+-    float v = 0.0;
+-    float a = 0.5;
+-    for (int i = 0; i < 5; i++) {
+-        v += a * noise(p);
+-        p *= 2.0;
+-        a *= 0.5;
+-    }
+-    return v;
+-}
+-
+-float2 coverUV(float2 uv, float2 res, float2 img) {
+-    float rA = res.x / max(res.y, 1.0);
+-    float iA = img.x / max(img.y, 1.0);
+-    float2 s = float2(1.0, 1.0);
+-    float ratio = rA / max(iA, 0.0001);
+-    if (ratio > 1.0) {
+-        s.y = 1.0 / ratio;
+-    } else {
+-        s.x = ratio;
+-    }
+-    return (uv - 0.5) * s + 0.5;
+-}
+-
+-half4 main(float2 fragCoord) {
+-    float2 uv = fragCoord / uResolution;
+-    float p = clamp(uProgress, 0.0, 1.0);
+-    float env = sin(p * 3.14159265359);
+-
+-    float nn = fbm(uv * uScale + uTime * 0.03);
+-    float warp = fbm(uv * uScale * 1.7 - uTime * 0.02);
+-    float2 g = float2(nn, warp) - 0.5;
+-
+-    float2 uvC = uv + g * uIntensity * 0.5 * p;
+-    float2 uvN = uv - g * uIntensity * 0.5 * (1.0 - p);
+-    float m = smoothstep(nn - 0.15, nn + 0.15, p);
+-
+-    float2 sC = coverUV(uvC, uResolution, uCurrentSize);
+-    float2 sN = coverUV(uvN, uResolution, uNextSize);
+-
+-    float ca = uAberration * env * 0.03;
+-
+-    float3 colC = float3(
+-        tCurrent.eval((sC + float2(ca, 0.0)) * uCurrentSize).r,
+-        tCurrent.eval(sC * uCurrentSize).g,
+-        tCurrent.eval((sC - float2(ca, 0.0)) * uCurrentSize).b
+-    );
+-    float3 colN = float3(
+-        tNext.eval((sN + float2(ca, 0.0)) * uNextSize).r,
+-        tNext.eval(sN * uNextSize).g,
+-        tNext.eval((sN - float2(ca, 0.0)) * uNextSize).b
+-    );
+-
+-    float3 col = mix(colC, colN, m);
+-    return half4(half3(col), 1.0);
+-}
+-"""
+-
+-/** Destination vertices for an (MESH_COLS+1) x (MESH_ROWS+1) grid, each pushed
+- *  radially from center by a ring pattern scaled by [warpAmount] (0 = flat). */
+-private fun rippleMesh(widthPx: Float, heightPx: Float, warpAmount: Float, maxDisplacementPx: Float): FloatArray {
+-    val verts = FloatArray((MESH_COLS + 1) * (MESH_ROWS + 1) * 2)
+-    var index = 0
+-    for (row in 0..MESH_ROWS) {
+-        val v = row.toFloat() / MESH_ROWS
+-        for (col in 0..MESH_COLS) {
+-            val u = col.toFloat() / MESH_COLS
+-            val dx = u - 0.5f
+-            val dy = v - 0.5f
+-            val radius = kotlin.math.sqrt(dx * dx + dy * dy)
+-            val ripple = kotlin.math.sin((radius * RIPPLE_RINGS * 2 * Math.PI).toFloat()) * warpAmount
+-            val displacement = ripple * maxDisplacementPx
+-            val nx = if (radius < 0.0001f) 0f else dx / radius
+-            val ny = if (radius < 0.0001f) 0f else dy / radius
+-            verts[index++] = u * widthPx + nx * displacement
+-            verts[index++] = v * heightPx + ny * displacement
+-        }
+-    }
+-    return verts
+-}
+-
+-/** Center-crops or pads [bitmap] to the exact size required by drawBitmapMesh. */
+-private fun scaleForMesh(bitmap: Bitmap, targetWidth: Int, targetHeight: Int, crop: Boolean): Bitmap {
+-    val srcW = bitmap.width
+-    val srcH = bitmap.height
+-    if (srcW <= 0 || srcH <= 0) return bitmap
+-    val scale = if (crop) {
+-        kotlin.math.max(targetWidth.toFloat() / srcW, targetHeight.toFloat() / srcH)
+-    } else {
+-        kotlin.math.min(targetWidth.toFloat() / srcW, targetHeight.toFloat() / srcH)
+-    }
+-    val scaledW = (srcW * scale).toInt().coerceAtLeast(1)
+-    val scaledH = (srcH * scale).toInt().coerceAtLeast(1)
+-    val scaled = Bitmap.createScaledBitmap(bitmap, scaledW, scaledH, true)
+-    val output = createBitmap(targetWidth, targetHeight)
+-    val canvas = android.graphics.Canvas(output)
+-    canvas.drawBitmap(scaled, (targetWidth - scaledW) / 2f, (targetHeight - scaledH) / 2f, null)
+-    if (scaled !== bitmap) scaled.recycle()
+-    return output
+-}
+-
+-private suspend fun loadArtworkBitmap(context: android.content.Context, url: String): Bitmap? {
+-    val request = ImageRequest.Builder(context)
+-        .data(url)
+-        .allowHardware(false)
+-        .build()
+-    return when (val result = context.imageLoader.execute(request)) {
+-        is coil3.request.SuccessResult -> runCatching { result.image.toBitmap() }.getOrNull()
+-        else -> null
+     }
+ }
+ 
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/equalizer/axion/AxionEqViewModel.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/equalizer/axion/AxionEqViewModel.kt
+index df39b77..6232430 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/equalizer/axion/AxionEqViewModel.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/equalizer/axion/AxionEqViewModel.kt
+@@ -10,7 +10,7 @@ import org.grimmoir.lunera.eq.data.EQProfileRepository
+ import org.grimmoir.lunera.eq.data.ParametricEQBand
+ import org.grimmoir.lunera.eq.data.SavedEQProfile
+ import org.grimmoir.lunera.eq.data.EQProfileImport
+-import com.tencent.mmkv.MMKV
++import org.grimmoir.lunera.LitePrefs as MMKV
+ import dagger.hilt.android.lifecycle.HiltViewModel
+ import dagger.hilt.android.qualifiers.ApplicationContext
+ import kotlinx.coroutines.CancellationException
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/BackupPage.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/BackupPage.kt
+index d76259d..5e01f15 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/BackupPage.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/BackupPage.kt
+@@ -15,7 +15,7 @@ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.unit.dp
+ import androidx.datastore.preferences.core.*
+ import androidx.navigation.NavController
+-import com.tencent.mmkv.MMKV
++import org.grimmoir.lunera.LitePrefs as MMKV
+ import kotlinx.coroutines.*
+ import kotlinx.coroutines.flow.first
+ import org.grimmoir.lunera.LocalDatabase
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/HomeBackgroundSettings.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/HomeBackgroundSettings.kt
+index 5554b28..7759f0b 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/HomeBackgroundSettings.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/HomeBackgroundSettings.kt
+@@ -153,7 +153,6 @@ fun HomeBackgroundControls() {
+     val (path, onPathChange) = rememberPreference(HomeBackgroundPathKey, defaultValue = "")
+     val (blur, onBlurChange) = rememberPreference(HomeBackgroundBlurKey, defaultValue = 48f)
+     val (dim, onDimChange) = rememberPreference(HomeBackgroundDimKey, defaultValue = 0.4f)
+-    val (animate, onAnimateChange) = rememberPreference(HomeBackgroundAnimateKey, defaultValue = false)
+     val (isVideo, onIsVideoChange) = rememberPreference(HomeBackgroundIsVideoKey, defaultValue = false)
+     val (quality, onQualityChange) = rememberPreference(HomeBackgroundQualityKey, defaultValue = 1f)
+     val (targetWidth, targetHeight) = rememberHomeBackgroundTargetSize(quality)
+@@ -258,7 +257,7 @@ fun HomeBackgroundControls() {
+                 .background(AppTheme.colorScheme.surfaceContainerHighest),
+         ) {
+             if (path.isNotEmpty() && isVideo) {
+-                HomeVideoBackground(path = path, blur = blur, dim = .56f + .44f * dim.coerceIn(0f, 1f))
++                Text("Choose a still image for Lite")
+             } else if (path.isNotEmpty()) {
+                 // This preview uses a live blur; HomeImageBackground uses a cached blur.
+                 val frame = rememberMotionFrame()
+@@ -315,7 +314,7 @@ fun HomeBackgroundControls() {
+                 ),
+                 IosSettingsItem(
+                     icon = painterResource(R.drawable.image),
+-                    title = { Text("Choose photo or video") },
++                    title = { Text("Choose photo") },
+                     description = {
+                         Text(
+                             when {
+@@ -327,7 +326,7 @@ fun HomeBackgroundControls() {
+                     },
+                     onClick = {
+                         pickLauncher.launch(
+-                            PickVisualMediaRequest(mediaType = ActivityResultContracts.PickVisualMedia.ImageAndVideo)
++                            PickVisualMediaRequest(mediaType = ActivityResultContracts.PickVisualMedia.ImageOnly)
+                         )
+                     }
+                 ),
+@@ -347,18 +346,6 @@ fun HomeBackgroundControls() {
+                     description = { Text(stringResource(R.string.home_background_quality_desc)) },
+                     onClick = { showQualityDialog = true }
+                 ),
+-                IosSettingsItem(
+-                    icon = painterResource(R.drawable.tune),
+-                    title = { Text(stringResource(R.string.home_background_animate)) },
+-                    description = { Text(stringResource(R.string.home_background_animate_desc)) },
+-                    trailingContent = {
+-                        Switch(
+-                            checked = animate,
+-                            onCheckedChange = onAnimateChange
+-                        )
+-                    },
+-                    onClick = { onAnimateChange(!animate) }
+-                ),
+                 IosSettingsItem(
+                     icon = painterResource(R.drawable.delete),
+                     title = { Text(stringResource(R.string.home_background_remove)) },
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/MusicFolderPicker.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/MusicFolderPicker.kt
+index f2eda15..6a5fc21 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/MusicFolderPicker.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/MusicFolderPicker.kt
+@@ -100,7 +100,7 @@ internal fun musicFolderDocument(folder: Uri): Uri {
+ internal fun musicFolderHasAccess(context: Context, folder: Uri): Boolean {
+     val target = StorageLabels.canonical(folder)
+     return context.contentResolver.persistedUriPermissions.any { grant ->
+-        if (!grant.isReadPermission || !android.provider.DocumentsContract.isTreeUri(grant.uri)) false
++        if (!grant.isReadPermission || !(grant.uri.pathSegments.firstOrNull() == "tree")) false
+         else {
+             val root = StorageLabels.canonical(grant.uri)
+             StorageLabels.volume(root).let { volume ->
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/SettingsHubs.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/SettingsHubs.kt
+index 1f521c4..a9c1391 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/SettingsHubs.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/SettingsHubs.kt
+@@ -83,7 +83,6 @@ object SettingsHubs {
+     val appearance = SettingsHub("appearance", "Appearance", R.drawable.palette, { systemPurple }, listOf(
+         SettingsLinkGroup("Theme & colors", listOf(
+             SettingsLink("Themes & colors", R.drawable.palette, { systemPurple }, route("settings/appearance/theme")),
+-            SettingsLink("Liquid Glass", R.drawable.palette, { systemCyan }, route("settings/appearance/liquidglass")),
+             SettingsLink("Player design", R.drawable.play, { systemPink }, SettingsAction.PlayerDesign)
+         ))
+     ))
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/UsagePage.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/UsagePage.kt
+index 8f86721..7fd5831 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/UsagePage.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/UsagePage.kt
+@@ -231,14 +231,14 @@ private fun ListeningChart(values: List<Pair<String, Long>>, range: Int) {
+ internal fun NotificationPage(nav: NavController) {
+     val c = LocalContext.current
+     val manager = c.getSystemService(android.app.NotificationManager::class.java)
+-    var enabled by remember { mutableStateOf(manager.areNotificationsEnabled()) }
++    var enabled by remember { mutableStateOf(androidx.core.app.NotificationManagerCompat.from(c).areNotificationsEnabled()) }
+     var alerts by remember { mutableStateOf(getUpdateNotificationsSetting(c)) }
+     val names = mapOf("music_channel_01" to "Playback controls", "updates" to "Available updates",
+         "download_progress_channel" to "Download progress")
+-    var channels by remember { mutableStateOf(manager.notificationChannels) }
++    var channels by remember { mutableStateOf((if (android.os.Build.VERSION.SDK_INT >= 26) manager.notificationChannels.associate { it.id to it.importance } else emptyMap<String, Int>())) }
+     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+-        enabled = manager.areNotificationsEnabled()
+-        channels = manager.notificationChannels
++        enabled = androidx.core.app.NotificationManagerCompat.from(c).areNotificationsEnabled()
++        channels = (if (android.os.Build.VERSION.SDK_INT >= 26) manager.notificationChannels.associate { it.id to it.importance } else emptyMap<String, Int>())
+         alerts = getUpdateNotificationsSetting(c)
+         onPauseOrDispose {}
+     }
+@@ -256,10 +256,10 @@ internal fun NotificationPage(nav: NavController) {
+                 Text(if (enabled) "Manage all notifications" else "Allow notifications in Android")
+             }
+             if (enabled) for ((id, title) in names) {
+-                val channel = channels.firstOrNull { it.id == id } ?: continue
++                val importance = channels[id] ?: continue
+                 TextButton(onClick = { open(id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                     Text(title, Modifier.weight(1f))
+-                    Text(if (channel.importance == 0) "Off  ›" else "On  ›")
++                    Text(if (importance == 0) "Off  ›" else "On  ›")
+                 }
+             }
+         }
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/theme/AppHaptics.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/theme/AppHaptics.kt
+index 6c3c8ee..1fae038 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/theme/AppHaptics.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/theme/AppHaptics.kt
+@@ -32,6 +32,7 @@ class AppHaptics(private val vibrator: Vibrator?) : HapticFeedback {
+         val strong = hapticFeedbackType == HapticFeedbackType.LongPress ||
+             hapticFeedbackType == HapticFeedbackType.Confirm ||
+             hapticFeedbackType == HapticFeedbackType.Reject
++        if (Build.VERSION.SDK_INT < 26) { v.vibrate(if (strong) 20L else 8L); return }
+         val effect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+             VibrationEffect.createPredefined(if (strong) VibrationEffect.EFFECT_HEAVY_CLICK else VibrationEffect.EFFECT_TICK)
+         } else {
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/theme/colorengine/ColorEngine.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/theme/colorengine/ColorEngine.kt
+index 382b20b..3f22a62 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/theme/colorengine/ColorEngine.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/theme/colorengine/ColorEngine.kt
+@@ -118,7 +118,7 @@ object ColorEngine {
+         }
+         // A HARDWARE bitmap lives in graphics memory and throws on getPixels.
+         // Copy to a software bitmap so callers don't need allowHardware(false).
+-        val workBitmap = if (bitmap.config == Bitmap.Config.HARDWARE) {
++        val workBitmap = if (android.os.Build.VERSION.SDK_INT >= 26 && bitmap.config == Bitmap.Config.HARDWARE) {
+             bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: run {
+                 diagnostics?.warnings?.add("HARDWARE bitmap copy failed.")
+                 return null
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/utils/LiteUpgrade.kt b/app/src/main/kotlin/org/grimmoir/lunera/utils/LiteUpgrade.kt
+new file mode 100644
+index 0000000..3ed9b37
+--- /dev/null
++++ b/app/src/main/kotlin/org/grimmoir/lunera/utils/LiteUpgrade.kt
+@@ -0,0 +1,44 @@
++package org.grimmoir.lunera.utils
++
++import android.content.Context
++import android.net.Uri
++import java.time.LocalDateTime
++import kotlinx.coroutines.flow.first
++import org.grimmoir.lunera.db.MusicDatabase
++import org.grimmoir.lunera.db.entities.PlaylistEntity
++import org.grimmoir.lunera.db.entities.PlaylistSongMap
++
++/** Match old MediaStore IDs only inside the folders the user has selected. */
++internal suspend fun importLiteCollections(context: Context, database: MusicDatabase, found: Set<String>) {
++    val old = context.getSharedPreferences("library", Context.MODE_PRIVATE)
++    if (found.isEmpty() || !old.contains("fav") && old.all.keys.none { it.startsWith("list:") }) return
++    val ids = found.groupBy { Uri.parse(it).lastPathSegment }
++    fun resolve(id: String) = ids[id]?.singleOrNull()
++    val marker = context.getSharedPreferences("lite-import", Context.MODE_PRIVATE)
++    val done = marker.getStringSet("done",emptySet()).orEmpty().toMutableSet()
++    val likes = old.getStringSet("fav",emptySet()).orEmpty().filterNot { "fav:$it" in done }
++    val lists = old.all.filterKeys { it.startsWith("list:") && it !in done }
++    if (likes.isEmpty() && lists.isEmpty()) return
++    database.withTransaction {
++        for (id in likes) {
++            val track = resolve(id)?.let { database.getSongById(it) }?.song ?: continue
++            if (!track.liked) database.update(track.copy(liked=true,likedDate=LocalDateTime.now()))
++            done.add("fav:$id")
++        }
++        for ((key, raw) in lists) {
++            val oldIds = (raw as? String)?.split(',')?.filter { it.isNotBlank() } ?: continue
++            val songs = oldIds.mapNotNull(::resolve).distinct()
++            if (songs.isEmpty() && oldIds.isNotEmpty()) continue
++            val id = "lite-" + java.util.UUID.nameUUIDFromBytes(key.toByteArray())
++            if (playlist(id).first() == null) {
++                insert(PlaylistEntity(id=id,name=key.removePrefix("list:"),isLocal=true,bookmarkedAt=LocalDateTime.now()))
++            }
++            val existing = playlistSongIds(id)
++            var position = playlistSongs(id).first().maxOfOrNull { it.map.position }?.plus(1) ?: 0
++            for (song in songs) if (song !in existing && database.getSongById(song) != null)
++                insert(PlaylistSongMap(playlistId=id,songId=song,position=position++))
++            if (songs.size == oldIds.distinct().size) done.add(key)
++        }
++    }
++    marker.edit().putStringSet("done",done).apply()
++}
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/utils/LocalAudioScanner.kt b/app/src/main/kotlin/org/grimmoir/lunera/utils/LocalAudioScanner.kt
+index 0c6636a..ff9fadb 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/utils/LocalAudioScanner.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/utils/LocalAudioScanner.kt
+@@ -195,6 +195,7 @@ object LocalAudioScanner {
+             }
+ 
+             (existingIds - foundIds).forEach { id -> database.getSongById(id)?.let { database.delete(it.song) } }
++            importLiteCollections(context, database, foundIds)
+             LocalFolderIndex.load(context)
+             LocalLyricFiles.sync(context, database, lyricAudio)
+             Timber.tag("LocalAudioScanner")
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/utils/LuneraLocalLyrics.kt b/app/src/main/kotlin/org/grimmoir/lunera/utils/LuneraLocalLyrics.kt
+index 0f8bbd0..4755b1c 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/utils/LuneraLocalLyrics.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/utils/LuneraLocalLyrics.kt
+@@ -82,7 +82,7 @@ class LocalLyricFiles(private val context: Context) {
+                 LocalLyricsTiming.normalize(readText(context, Uri.fromFile(local))) else null
+             }.getOrNull()?.let { return it }
+         }
+-        for (grant in context.contentResolver.persistedUriPermissions.filter { it.isReadPermission && DocumentsContract.isTreeUri(it.uri) }) {
++        for (grant in context.contentResolver.persistedUriPermissions.filter { it.isReadPermission && it.uri.pathSegments.firstOrNull() == "tree" }) {
+             val tree = grant.uri
+             val root = runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrNull() ?: continue
+             val volume = root.substringBefore(':')
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/utils/MMKVMigration.kt b/app/src/main/kotlin/org/grimmoir/lunera/utils/MMKVMigration.kt
+index eb35c89..d1e406a 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/utils/MMKVMigration.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/utils/MMKVMigration.kt
+@@ -6,7 +6,7 @@
+ package org.grimmoir.lunera.utils
+ 
+ import android.content.Context
+-import com.tencent.mmkv.MMKV
++import org.grimmoir.lunera.LitePrefs as MMKV
+ 
+ /**
+  * One-time copy of a legacy SharedPreferences file into the MMKV instance of
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/utils/StorageLabels.kt b/app/src/main/kotlin/org/grimmoir/lunera/utils/StorageLabels.kt
+index c9d6266..b3ddb70 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/utils/StorageLabels.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/utils/StorageLabels.kt
+@@ -14,6 +14,7 @@ object StorageLabels {
+     fun canonical(uri: Uri): Uri = if (uri.scheme == "lunera-folder") uri else Uri.Builder().scheme("lunera-folder").authority(if (primary(volume(uri))) "external_primary" else volume(uri).lowercase()).path(path(uri)).build()
+     fun storageName(context: Context, id: String): String {
+         if (primary(id)) return "Internal storage"
++        if (Build.VERSION.SDK_INT < 24) return "SD card"
+         val volumes = context.getSystemService(StorageManager::class.java).storageVolumes
+         val volume = volumes.firstOrNull { it.uuid.equals(id, true) || Build.VERSION.SDK_INT >= 30 && it.mediaStoreVolumeName.equals(id, true) }
+         val name = volume?.getDescription(context).orEmpty().trim()
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/utils/TrackArtworkProvider.kt b/app/src/main/kotlin/org/grimmoir/lunera/utils/TrackArtworkProvider.kt
+index b2fa6ab..ec54267 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/utils/TrackArtworkProvider.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/utils/TrackArtworkProvider.kt
+@@ -24,7 +24,13 @@ class TrackArtworkProvider : ContentProvider() {
+         val file = File(directory, "$hash.png")
+         if (!file.exists()) {
+             val retriever = MediaMetadataRetriever()
+-            val art = try { retriever.setDataSource(ctx, source); retriever.embeddedPicture?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } } catch (_: Exception) { null } finally { retriever.release() }
++            val art = try { retriever.setDataSource(ctx, source); retriever.embeddedPicture?.let { bytes ->
++                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
++                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
++                opts.inJustDecodeBounds = false
++                opts.inSampleSize = 1
++                while (maxOf(opts.outWidth, opts.outHeight) / opts.inSampleSize > 768) opts.inSampleSize *= 2
++                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) } } catch (_: Exception) { null } finally { retriever.release() }
+             val bitmap = art ?: Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).apply {
+                 eraseColor(0xFF303039.toInt())
+                 val title = ctx.contentResolver.query(source, arrayOf(android.provider.MediaStore.Audio.Media.TITLE), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }.orEmpty()
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/utils/preset/PresetStore.kt b/app/src/main/kotlin/org/grimmoir/lunera/utils/preset/PresetStore.kt
+index e670efa..06eff07 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/utils/preset/PresetStore.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/utils/preset/PresetStore.kt
+@@ -198,7 +198,7 @@ object PresetStore {
+             // A layer capture can come back as a HARDWARE bitmap, which has no pixel data to read
+             // on the CPU — compressing one throws. Copying to ARGB_8888 first is cheap at
+             // thumbnail size and makes the write work regardless of where the bitmap came from.
+-            val source = if (bitmap.config == Bitmap.Config.HARDWARE) {
++            val source = if (android.os.Build.VERSION.SDK_INT >= 26 && bitmap.config == Bitmap.Config.HARDWARE) {
+                 bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return
+             } else {
+                 bitmap
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/widget/WidgetConfig.kt b/app/src/main/kotlin/org/grimmoir/lunera/widget/WidgetConfig.kt
+index d9824e3..9d0800c 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/widget/WidgetConfig.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/widget/WidgetConfig.kt
+@@ -8,7 +8,7 @@ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.setValue
+ 
+ import android.content.Context
+-import com.tencent.mmkv.MMKV
++import org.grimmoir.lunera.LitePrefs as MMKV
+ 
+ /** How a widget instance paints its card behind the content. */
+ enum class WidgetBackground {
+diff --git a/app/src/main/res/mipmap-anydpi-v26/ic_launcher_static.xml b/app/src/main/res/mipmap-anydpi-v26/ic_launcher_static.xml
+new file mode 100644
+index 0000000..d046074
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi-v26/ic_launcher_static.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
++    <background android:drawable="@color/ic_launcher_static_background" />
++    <foreground android:drawable="@drawable/lunera_mark" />
++</adaptive-icon>
+\ No newline at end of file
+diff --git a/app/src/main/res/mipmap-anydpi-v26/ic_launcher_static_round.xml b/app/src/main/res/mipmap-anydpi-v26/ic_launcher_static_round.xml
+new file mode 100644
+index 0000000..d046074
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi-v26/ic_launcher_static_round.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
++    <background android:drawable="@color/ic_launcher_static_background" />
++    <foreground android:drawable="@drawable/lunera_mark" />
++</adaptive-icon>
+\ No newline at end of file
+diff --git a/app/src/main/res/mipmap-anydpi/ic_launcher.xml b/app/src/main/res/mipmap-anydpi/ic_launcher.xml
+new file mode 100644
+index 0000000..8016b10
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi/ic_launcher.xml
+@@ -0,0 +1 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#C21837" android:pathData="M66,25A31,31 0,1 0,86 67A31,31 0,0 1,66 25z"/><path android:fillColor="#C21837" android:pathData="M69,38L82,35L82,57A8,6 0,1 1,76 52L76,43L69,45z"/></vector>
+diff --git a/app/src/main/res/mipmap-anydpi/ic_launcher_azure.xml b/app/src/main/res/mipmap-anydpi/ic_launcher_azure.xml
+new file mode 100644
+index 0000000..8016b10
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi/ic_launcher_azure.xml
+@@ -0,0 +1 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#C21837" android:pathData="M66,25A31,31 0,1 0,86 67A31,31 0,0 1,66 25z"/><path android:fillColor="#C21837" android:pathData="M69,38L82,35L82,57A8,6 0,1 1,76 52L76,43L69,45z"/></vector>
+diff --git a/app/src/main/res/mipmap-anydpi/ic_launcher_copper.xml b/app/src/main/res/mipmap-anydpi/ic_launcher_copper.xml
+new file mode 100644
+index 0000000..8016b10
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi/ic_launcher_copper.xml
+@@ -0,0 +1 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#C21837" android:pathData="M66,25A31,31 0,1 0,86 67A31,31 0,0 1,66 25z"/><path android:fillColor="#C21837" android:pathData="M69,38L82,35L82,57A8,6 0,1 1,76 52L76,43L69,45z"/></vector>
+diff --git a/app/src/main/res/mipmap-anydpi/ic_launcher_mauve.xml b/app/src/main/res/mipmap-anydpi/ic_launcher_mauve.xml
+new file mode 100644
+index 0000000..8016b10
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi/ic_launcher_mauve.xml
+@@ -0,0 +1 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#C21837" android:pathData="M66,25A31,31 0,1 0,86 67A31,31 0,0 1,66 25z"/><path android:fillColor="#C21837" android:pathData="M69,38L82,35L82,57A8,6 0,1 1,76 52L76,43L69,45z"/></vector>
+diff --git a/app/src/main/res/mipmap-anydpi/ic_launcher_midnight.xml b/app/src/main/res/mipmap-anydpi/ic_launcher_midnight.xml
+new file mode 100644
+index 0000000..8016b10
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi/ic_launcher_midnight.xml
+@@ -0,0 +1 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#C21837" android:pathData="M66,25A31,31 0,1 0,86 67A31,31 0,0 1,66 25z"/><path android:fillColor="#C21837" android:pathData="M69,38L82,35L82,57A8,6 0,1 1,76 52L76,43L69,45z"/></vector>
+diff --git a/app/src/main/res/mipmap-anydpi/ic_launcher_periwinkle.xml b/app/src/main/res/mipmap-anydpi/ic_launcher_periwinkle.xml
+new file mode 100644
+index 0000000..8016b10
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi/ic_launcher_periwinkle.xml
+@@ -0,0 +1 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#C21837" android:pathData="M66,25A31,31 0,1 0,86 67A31,31 0,0 1,66 25z"/><path android:fillColor="#C21837" android:pathData="M69,38L82,35L82,57A8,6 0,1 1,76 52L76,43L69,45z"/></vector>
+diff --git a/app/src/main/res/mipmap-anydpi/ic_launcher_rose.xml b/app/src/main/res/mipmap-anydpi/ic_launcher_rose.xml
+new file mode 100644
+index 0000000..8016b10
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi/ic_launcher_rose.xml
+@@ -0,0 +1 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#C21837" android:pathData="M66,25A31,31 0,1 0,86 67A31,31 0,0 1,66 25z"/><path android:fillColor="#C21837" android:pathData="M69,38L82,35L82,57A8,6 0,1 1,76 52L76,43L69,45z"/></vector>
+diff --git a/app/src/main/res/mipmap-anydpi/ic_launcher_round.xml b/app/src/main/res/mipmap-anydpi/ic_launcher_round.xml
+new file mode 100644
+index 0000000..8016b10
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi/ic_launcher_round.xml
+@@ -0,0 +1 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#C21837" android:pathData="M66,25A31,31 0,1 0,86 67A31,31 0,0 1,66 25z"/><path android:fillColor="#C21837" android:pathData="M69,38L82,35L82,57A8,6 0,1 1,76 52L76,43L69,45z"/></vector>
+diff --git a/app/src/main/res/mipmap-anydpi/ic_launcher_rust.xml b/app/src/main/res/mipmap-anydpi/ic_launcher_rust.xml
+new file mode 100644
+index 0000000..8016b10
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi/ic_launcher_rust.xml
+@@ -0,0 +1 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#C21837" android:pathData="M66,25A31,31 0,1 0,86 67A31,31 0,0 1,66 25z"/><path android:fillColor="#C21837" android:pathData="M69,38L82,35L82,57A8,6 0,1 1,76 52L76,43L69,45z"/></vector>
+diff --git a/app/src/main/res/mipmap-anydpi/ic_launcher_silver.xml b/app/src/main/res/mipmap-anydpi/ic_launcher_silver.xml
+new file mode 100644
+index 0000000..8016b10
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi/ic_launcher_silver.xml
+@@ -0,0 +1 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#C21837" android:pathData="M66,25A31,31 0,1 0,86 67A31,31 0,0 1,66 25z"/><path android:fillColor="#C21837" android:pathData="M69,38L82,35L82,57A8,6 0,1 1,76 52L76,43L69,45z"/></vector>
+diff --git a/app/src/main/res/mipmap-anydpi/ic_launcher_sky.xml b/app/src/main/res/mipmap-anydpi/ic_launcher_sky.xml
+new file mode 100644
+index 0000000..8016b10
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi/ic_launcher_sky.xml
+@@ -0,0 +1 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#C21837" android:pathData="M66,25A31,31 0,1 0,86 67A31,31 0,0 1,66 25z"/><path android:fillColor="#C21837" android:pathData="M69,38L82,35L82,57A8,6 0,1 1,76 52L76,43L69,45z"/></vector>
+diff --git a/app/src/main/res/mipmap-anydpi/ic_launcher_slate.xml b/app/src/main/res/mipmap-anydpi/ic_launcher_slate.xml
+new file mode 100644
+index 0000000..8016b10
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi/ic_launcher_slate.xml
+@@ -0,0 +1 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#C21837" android:pathData="M66,25A31,31 0,1 0,86 67A31,31 0,0 1,66 25z"/><path android:fillColor="#C21837" android:pathData="M69,38L82,35L82,57A8,6 0,1 1,76 52L76,43L69,45z"/></vector>
+diff --git a/app/src/main/res/mipmap-anydpi/ic_launcher_static.xml b/app/src/main/res/mipmap-anydpi/ic_launcher_static.xml
+index d046074..8016b10 100644
+--- a/app/src/main/res/mipmap-anydpi/ic_launcher_static.xml
++++ b/app/src/main/res/mipmap-anydpi/ic_launcher_static.xml
+@@ -1,5 +1 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+-    <background android:drawable="@color/ic_launcher_static_background" />
+-    <foreground android:drawable="@drawable/lunera_mark" />
+-</adaptive-icon>
+\ No newline at end of file
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#C21837" android:pathData="M66,25A31,31 0,1 0,86 67A31,31 0,0 1,66 25z"/><path android:fillColor="#C21837" android:pathData="M69,38L82,35L82,57A8,6 0,1 1,76 52L76,43L69,45z"/></vector>
+diff --git a/app/src/main/res/mipmap-anydpi/ic_launcher_static_round.xml b/app/src/main/res/mipmap-anydpi/ic_launcher_static_round.xml
+index d046074..8016b10 100644
+--- a/app/src/main/res/mipmap-anydpi/ic_launcher_static_round.xml
++++ b/app/src/main/res/mipmap-anydpi/ic_launcher_static_round.xml
+@@ -1,5 +1 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+-    <background android:drawable="@color/ic_launcher_static_background" />
+-    <foreground android:drawable="@drawable/lunera_mark" />
+-</adaptive-icon>
+\ No newline at end of file
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#C21837" android:pathData="M66,25A31,31 0,1 0,86 67A31,31 0,0 1,66 25z"/><path android:fillColor="#C21837" android:pathData="M69,38L82,35L82,57A8,6 0,1 1,76 52L76,43L69,45z"/></vector>
+diff --git a/app/src/main/res/mipmap-anydpi/ic_launcher_teal.xml b/app/src/main/res/mipmap-anydpi/ic_launcher_teal.xml
+new file mode 100644
+index 0000000..8016b10
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi/ic_launcher_teal.xml
+@@ -0,0 +1 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#C21837" android:pathData="M66,25A31,31 0,1 0,86 67A31,31 0,0 1,66 25z"/><path android:fillColor="#C21837" android:pathData="M69,38L82,35L82,57A8,6 0,1 1,76 52L76,43L69,45z"/></vector>
+diff --git a/app/src/main/res/mipmap-anydpi/ic_launcher_violet.xml b/app/src/main/res/mipmap-anydpi/ic_launcher_violet.xml
+new file mode 100644
+index 0000000..8016b10
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi/ic_launcher_violet.xml
+@@ -0,0 +1 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#C21837" android:pathData="M66,25A31,31 0,1 0,86 67A31,31 0,0 1,66 25z"/><path android:fillColor="#C21837" android:pathData="M69,38L82,35L82,57A8,6 0,1 1,76 52L76,43L69,45z"/></vector>
+diff --git a/app/src/main/res/mipmap-anydpi/ic_launcher_white.xml b/app/src/main/res/mipmap-anydpi/ic_launcher_white.xml
+new file mode 100644
+index 0000000..8016b10
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi/ic_launcher_white.xml
+@@ -0,0 +1 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#C21837" android:pathData="M66,25A31,31 0,1 0,86 67A31,31 0,0 1,66 25z"/><path android:fillColor="#C21837" android:pathData="M69,38L82,35L82,57A8,6 0,1 1,76 52L76,43L69,45z"/></vector>
+diff --git a/app/src/main/res/raw/lite_release_roots.pem b/app/src/main/res/raw/lite_release_roots.pem
+new file mode 100644
+index 0000000..f6dd125
+--- /dev/null
++++ b/app/src/main/res/raw/lite_release_roots.pem
+@@ -0,0 +1,91 @@
++-----BEGIN CERTIFICATE-----
++MIICOjCCAcGgAwIBAgIQQvLM2htpN0RfFf51KBC49DAKBggqhkjOPQQDAzBfMQsw
++CQYDVQQGEwJHQjEYMBYGA1UEChMPU2VjdGlnbyBMaW1pdGVkMTYwNAYDVQQDEy1T
++ZWN0aWdvIFB1YmxpYyBTZXJ2ZXIgQXV0aGVudGljYXRpb24gUm9vdCBFNDYwHhcN
++MjEwMzIyMDAwMDAwWhcNNDYwMzIxMjM1OTU5WjBfMQswCQYDVQQGEwJHQjEYMBYG
++A1UEChMPU2VjdGlnbyBMaW1pdGVkMTYwNAYDVQQDEy1TZWN0aWdvIFB1YmxpYyBT
++ZXJ2ZXIgQXV0aGVudGljYXRpb24gUm9vdCBFNDYwdjAQBgcqhkjOPQIBBgUrgQQA
++IgNiAAR2+pmpbiDt+dd34wc7qNs9Xzjoq1WmVk/WSOrsfy2qw7LFeeyZYX8QeccC
++WvkEN/U0NSt3zn8gj1KjAIns1aeibVvjS5KToID1AZTc8GgHHs3u/iVStSBDHBv+
++6xnOQ6OjQjBAMB0GA1UdDgQWBBTRItpMWfFLXyY4qp3W7usNw/upYTAOBgNVHQ8B
++Af8EBAMCAYYwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAwNnADBkAjAn7qRa
++qCG76UeXlImldCBteU/IvZNeWBj7LRoAasm4PdCkT0RHlAFWovgzJQxC36oCMB3q
++4S6ILuH5px0CMk7yn2xVdOOurvulGu7t0vzCAxHrRVxgED1cf5kDW21USAGKcw==
++-----END CERTIFICATE-----
++-----BEGIN CERTIFICATE-----
++MIIFijCCA3KgAwIBAgIQdY39i658BwD6qSWn4cetFDANBgkqhkiG9w0BAQwFADBf
++MQswCQYDVQQGEwJHQjEYMBYGA1UEChMPU2VjdGlnbyBMaW1pdGVkMTYwNAYDVQQD
++Ey1TZWN0aWdvIFB1YmxpYyBTZXJ2ZXIgQXV0aGVudGljYXRpb24gUm9vdCBSNDYw
++HhcNMjEwMzIyMDAwMDAwWhcNNDYwMzIxMjM1OTU5WjBfMQswCQYDVQQGEwJHQjEY
++MBYGA1UEChMPU2VjdGlnbyBMaW1pdGVkMTYwNAYDVQQDEy1TZWN0aWdvIFB1Ymxp
++YyBTZXJ2ZXIgQXV0aGVudGljYXRpb24gUm9vdCBSNDYwggIiMA0GCSqGSIb3DQEB
++AQUAA4ICDwAwggIKAoICAQCTvtU2UnXYASOgHEdCSe5jtrch/cSV1UgrJnwUUxDa
++ef0rty2k1Cz66jLdScK5vQ9IPXtamFSvnl0xdE8H/FAh3aTPaE8bEmNtJZlMKpnz
++SDBh+oF8HqcIStw+KxwfGExxqjWMrfhu6DtK2eWUAtaJhBOqbchPM8xQljeSM9xf
++iOefVNlI8JhD1mb9nxc4Q8UBUQvX4yMPFF1bFOdLvt30yNoDN9HWOaEhUTCDsG3X
++ME6WW5HwcCSrv0WBZEMNvSE6Lzzpng3LILVCJ8zab5vuZDCQOc2TZYEhMbUjUDM3
++IuM47fgxMMxF/mL50V0yeUKH32rMVhlATc6qu/m1dkmU8Sf4kaWD5QazYw6A3OAS
++VYCmO2a0OYctyPDQ0RTp5A1NDvZdV3LFOxxHVp3i1fuBYYzMTYCQNFu31xR13NgE
++SJ/AwSiItOkcyqex8Va3e0lMWeUgFaiEAin6OJRpmkkGj80feRQXEgyDet4fsZfu
+++Zd4KKTIRJLpfSYFplhym3kT2BFfrsU4YjRosoYwjviQYZ4ybPUHNs2iTG7sijbt
++8uaZFURww3y8nDnAtOFr94MlI1fZEoDlSfB1D++N6xybVCi0ITz8fAr/73trdf+L
++HaAZBav6+CuBQug4urv7qv094PPK306Xlynt8xhW6aWWrL3DkJiy4Pmi1KZHQ3xt
++zwIDAQABo0IwQDAdBgNVHQ4EFgQUVnNYZJX5khqwEioEYnmhQBWIIUkwDgYDVR0P
++AQH/BAQDAgGGMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQEMBQADggIBAC9c
++mTz8Bl6MlC5w6tIyMY208FHVvArzZJ8HXtXBc2hkeqK5Duj5XYUtqDdFqij0lgVQ
++YKlJfp/imTYpE0RHap1VIDzYm/EDMrraQKFz6oOht0SmDpkBm+S8f74TlH7Kph52
++gDY9hAaLMyZlbcp+nv4fjFg4exqDsQ+8FxG75gbMY/qB8oFM2gsQa6H61SilzwZA
++Fv97fRheORKkU55+MkIQpiGRqRxOF3yEvJ+M0ejf5lG5Nkc/kLnHvALcWxxPDkjB
++JYOcCj+esQMzEhonrPcibCTRAUH4WAP+JWgiH5paPHxsnnVI84HxZmduTILA7rpX
++DhjvLpr3Etiga+kFpaHpaPi8TD8SHkXoUsCjvxInebnMMTzD9joiFgOgyY9mpFui
++TdaBJQbpdqQACj7LzTWb4OE4y2BThihCQRxEV+ioratF4yUQvNs+ZUH7G6aXD+u5
++dHn5HrwdVw1Hr8Mvn4dGp+smWg9WY7ViYG4A++MnESLn/pmPNPW56MORcr3Ywx65
++LvKRRFHQV80MNNVIIb/bE/FmJUNS0nAiNs2fxBx1IK1jcmMGDw4nztJqDby1ORrp
++0XZ60Vzk50lJLVU3aPAaOpg+VBeHVOmmJ1CJeyAvP/+/oYtKR5j/K3tJPsMpRmAY
++QqszKbrAKbkTidOIijlBO8n9pu0f9GBj39ItVQGL
++-----END CERTIFICATE-----
++-----BEGIN CERTIFICATE-----
++MIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAwDQYJKoZIhvcNAQELBQAw
++TzELMAkGA1UEBhMCVVMxKTAnBgNVBAoTIEludGVybmV0IFNlY3VyaXR5IFJlc2Vh
++cmNoIEdyb3VwMRUwEwYDVQQDEwxJU1JHIFJvb3QgWDEwHhcNMTUwNjA0MTEwNDM4
++WhcNMzUwNjA0MTEwNDM4WjBPMQswCQYDVQQGEwJVUzEpMCcGA1UEChMgSW50ZXJu
++ZXQgU2VjdXJpdHkgUmVzZWFyY2ggR3JvdXAxFTATBgNVBAMTDElTUkcgUm9vdCBY
++MTCCAiIwDQYJKoZIhvcNAQEBBQADggIPADCCAgoCggIBAK3oJHP0FDfzm54rVygc
++h77ct984kIxuPOZXoHj3dcKi/vVqbvYATyjb3miGbESTtrFj/RQSa78f0uoxmyF+
++0TM8ukj13Xnfs7j/EvEhmkvBioZxaUpmZmyPfjxwv60pIgbz5MDmgK7iS4+3mX6U
++A5/TR5d8mUgjU+g4rk8Kb4Mu0UlXjIB0ttov0DiNewNwIRt18jA8+o+u3dpjq+sW
++T8KOEUt+zwvo/7V3LvSye0rgTBIlDHCNAymg4VMk7BPZ7hm/ELNKjD+Jo2FR3qyH
++B5T0Y3HsLuJvW5iB4YlcNHlsdu87kGJ55tukmi8mxdAQ4Q7e2RCOFvu396j3x+UC
++B5iPNgiV5+I3lg02dZ77DnKxHZu8A/lJBdiB3QW0KtZB6awBdpUKD9jf1b0SHzUv
++KBds0pjBqAlkd25HN7rOrFleaJ1/ctaJxQZBKT5ZPt0m9STJEadao0xAH0ahmbWn
++OlFuhjuefXKnEgV4We0+UXgVCwOPjdAvBbI+e0ocS3MFEvzG6uBQE3xDk3SzynTn
++jh8BCNAw1FtxNrQHusEwMFxIt4I7mKZ9YIqioymCzLq9gwQbooMDQaHWBfEbwrbw
++qHyGO0aoSCqI3Haadr8faqU9GY/rOPNk3sgrDQoo//fb4hVC1CLQJ13hef4Y53CI
++rU7m2Ys6xt0nUW7/vGT1M0NPAgMBAAGjQjBAMA4GA1UdDwEB/wQEAwIBBjAPBgNV
++HRMBAf8EBTADAQH/MB0GA1UdDgQWBBR5tFnme7bl5AFzgAiIyBpY9umbbjANBgkq
++hkiG9w0BAQsFAAOCAgEAVR9YqbyyqFDQDLHYGmkgJykIrGF1XIpu+ILlaS/V9lZL
++ubhzEFnTIZd+50xx+7LSYK05qAvqFyFWhfFQDlnrzuBZ6brJFe+GnY+EgPbk6ZGQ
++3BebYhtF8GaV0nxvwuo77x/Py9auJ/GpsMiu/X1+mvoiBOv/2X/qkSsisRcOj/KK
++NFtY2PwByVS5uCbMiogziUwthDyC3+6WVwW6LLv3xLfHTjuCvjHIInNzktHCgKQ5
++ORAzI4JMPJ+GslWYHb4phowim57iaztXOoJwTdwJx4nLCgdNbOhdjsnvzqvHu7Ur
++TkXWStAmzOVyyghqpZXjFaH3pO3JLF+l+/+sKAIuvtd7u+Nxe5AW0wdeRlN8NwdC
++jNPElpzVmbUq4JUagEiuTDkHzsxHpFKVK7q4+63SM1N95R1NbdWhscdCb+ZAJzVc
++oyi3B43njTOQ5yOf+1CceWxG1bQVs5ZufpsMljq4Ui0/1lvh+wjChP4kqKOJ2qxq
++4RgqsahDYVvTH9w7jXbyLeiNdd8XM2w9U/t7y0Ff/9yi0GE44Za4rF2LN9d11TPA
++mRGunUHBcnWEvgJBQl9nJEiU0Zsnvgc/ubhPgXRR4Xq37Z0j4r7g1SgEEzwxA57d
++emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
++-----END CERTIFICATE-----
++-----BEGIN CERTIFICATE-----
++MIICGzCCAaGgAwIBAgIQQdKd0XLq7qeAwSxs6S+HUjAKBggqhkjOPQQDAzBPMQsw
++CQYDVQQGEwJVUzEpMCcGA1UEChMgSW50ZXJuZXQgU2VjdXJpdHkgUmVzZWFyY2gg
++R3JvdXAxFTATBgNVBAMTDElTUkcgUm9vdCBYMjAeFw0yMDA5MDQwMDAwMDBaFw00
++MDA5MTcxNjAwMDBaME8xCzAJBgNVBAYTAlVTMSkwJwYDVQQKEyBJbnRlcm5ldCBT
++ZWN1cml0eSBSZXNlYXJjaCBHcm91cDEVMBMGA1UEAxMMSVNSRyBSb290IFgyMHYw
++EAYHKoZIzj0CAQYFK4EEACIDYgAEzZvVn4CDCuwJSvMWSj5cz3es3mcFDR0HttwW
+++1qLFNvicWDEukWVEYmO6gbf9yoWHKS5xcUy4APgHoIYOIvXRdgKam7mAHf7AlF9
++ItgKbppbd9/w+kHsOdx1ymgHDB/qo0IwQDAOBgNVHQ8BAf8EBAMCAQYwDwYDVR0T
++AQH/BAUwAwEB/zAdBgNVHQ4EFgQUfEKWrt5LSDv6kviejM9ti6lyN5UwCgYIKoZI
++zj0EAwMDaAAwZQIwe3lORlCEwkSHRhtFcP9Ymd70/aTSVaYgLXTWNLxBo1BfASdW
++tL4ndQavEi51mI38AjEAi/V3bNTIZargCyzuFJ0nN6T5U6VR5CmD1/iQMVtCnwr1
++/q4AaOeMSQ+2b1tbFfLn
++-----END CERTIFICATE-----
+diff --git a/app/src/main/res/values-fr/app_name.xml b/app/src/main/res/values-fr/app_name.xml
+index 7a773c0..546e886 100644
+--- a/app/src/main/res/values-fr/app_name.xml
++++ b/app/src/main/res/values-fr/app_name.xml
+@@ -1,4 +1,4 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="app_name">Lunera</string>
++    <string name="app_name">Lunera Lite</string>
+ </resources>
+diff --git a/app/src/main/res/values/app_name.xml b/app/src/main/res/values/app_name.xml
+index e26ec81..4e1b5e2 100644
+--- a/app/src/main/res/values/app_name.xml
++++ b/app/src/main/res/values/app_name.xml
+@@ -1,4 +1,4 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="app_name">Lunera</string>
++    <string name="app_name">Lunera Lite</string>
+ </resources>
+\ No newline at end of file
+diff --git a/app/src/main/res/values/lunera_strings.xml b/app/src/main/res/values/lunera_strings.xml
+index 8aae610..748f022 100644
+--- a/app/src/main/res/values/lunera_strings.xml
++++ b/app/src/main/res/values/lunera_strings.xml
+@@ -1089,7 +1089,7 @@
+ 
+     <string name="perm_required">Required</string>
+     <string name="perm_permissions">Permissions</string>
+-    <string name="perm_intro_text">These permissions are required for Lunera to function correctly. Please grant them to proceed.</string>
++    <string name="perm_intro_text">Allow music access and choose the folders Lunera Lite should scan.</string>
+ 
+     <string name="perm_notif_title">Notifications</string>
+     <string name="perm_notif_desc">Know immediately when your music is playing and control it from the notification bar.</string>
+diff --git a/app/src/main/res/xml/shortcuts.xml b/app/src/main/res/xml/shortcuts.xml
+index 6c80c45..ec9902f 100644
+--- a/app/src/main/res/xml/shortcuts.xml
++++ b/app/src/main/res/xml/shortcuts.xml
+@@ -8,7 +8,7 @@
+         <intent
+             android:action="org.grimmoir.lunera.action.SEARCH"
+             android:targetClass="org.grimmoir.lunera.MainActivity"
+-            android:targetPackage="org.grimmoir.lunera" />
++            android:targetPackage="org.grimmoir.luneralite" />
+     </shortcut>
+     <shortcut
+         android:enabled="true"
+@@ -18,6 +18,6 @@
+         <intent
+             android:action="org.grimmoir.lunera.action.LIBRARY"
+             android:targetClass="org.grimmoir.lunera.MainActivity"
+-            android:targetPackage="org.grimmoir.lunera" />
++            android:targetPackage="org.grimmoir.luneralite" />
+     </shortcut>
+ </shortcuts>
+diff --git a/artwork/build.gradle.kts b/artwork/build.gradle.kts
+index d29bbdb..a5b8031 100644
+--- a/artwork/build.gradle.kts
++++ b/artwork/build.gradle.kts
+@@ -6,7 +6,7 @@ android {
+     namespace = "org.grimmoir.lunera.artwork"
+     compileSdk = 37
+     buildToolsVersion = "37.0.0"
+-    defaultConfig { minSdk = 26 }
++    defaultConfig { minSdk = 23 }
+     compileOptions {
+         sourceCompatibility = JavaVersion.VERSION_21
+         targetCompatibility = JavaVersion.VERSION_21
+diff --git a/changelog.json b/changelog.json
+index eef507e..73e55e3 100644
+--- a/changelog.json
++++ b/changelog.json
+@@ -1,8 +1,9 @@
+ {
+-  "description": "Lunera 2.1.10.2 · Update dialogs",
++  "description": "Lunera Lite 1.0.0 · Faster startup and GitHub updates",
+   "image": "",
+   "changelog": [
+-    {"title":"Fixed","items":["What’s new waits for the logo to finish and leaves space on both sides of the screen."]},
+-    {"title":"Improved","items":["If Android keeps Lunera closed after an in-app update, tap the quiet notification to reopen it."]}
++    {"title":"Less motion","items":["Open the library directly without a logo sequence.","Stationary album artwork and backgrounds replace the animated effects. Choose a still photo in Appearance."]},
++    {"title":"Smaller download","items":["Japanese lyrics display in their original script. The optional transliteration dictionary has been removed."]},
++    {"title":"Software Update","items":["Lite checks its own GitHub releases. You can turn off pre-release or automatic checks in Settings."]}
+   ]
+ }
+diff --git a/feature/updates/src/main/kotlin/org/grimmoir/lunera/core/updater/InstallPolicy.kt b/feature/updates/src/main/kotlin/org/grimmoir/lunera/core/updater/InstallPolicy.kt
+index 769a100..a34fd74 100644
+--- a/feature/updates/src/main/kotlin/org/grimmoir/lunera/core/updater/InstallPolicy.kt
++++ b/feature/updates/src/main/kotlin/org/grimmoir/lunera/core/updater/InstallPolicy.kt
+@@ -7,5 +7,5 @@ object InstallPolicy {
+             !job.isNullOrBlank() && job == ready
+ 
+     fun matchesVersion(tag: String, versionName: String?): Boolean =
+-        !versionName.isNullOrBlank() && tag.removePrefix("v") == versionName
++        !versionName.isNullOrBlank() && tag.removePrefix("v").substringBefore("-build.") == versionName
+ }
+diff --git a/feature/updates/src/main/kotlin/org/grimmoir/lunera/core/updater/InstalledRelease.kt b/feature/updates/src/main/kotlin/org/grimmoir/lunera/core/updater/InstalledRelease.kt
+index 27b36a5..59eb2ca 100644
+--- a/feature/updates/src/main/kotlin/org/grimmoir/lunera/core/updater/InstalledRelease.kt
++++ b/feature/updates/src/main/kotlin/org/grimmoir/lunera/core/updater/InstalledRelease.kt
+@@ -9,5 +9,5 @@ object InstalledRelease {
+             tag.removePrefix("Create-").removePrefix("v") == version
+ 
+     fun title(version: String, preview: Boolean?): String =
+-        if (preview == null) "Lunera $version" else "Lunera $version · ${ReminderPolicy.label(preview)}"
++        if (preview == null) "Lunera Lite $version" else "Lunera Lite $version · ${ReminderPolicy.label(preview)}"
+ }
+diff --git a/feature/updates/src/main/kotlin/org/grimmoir/lunera/core/updater/VersionComparison.kt b/feature/updates/src/main/kotlin/org/grimmoir/lunera/core/updater/VersionComparison.kt
+index 48c3106..a98199a 100644
+--- a/feature/updates/src/main/kotlin/org/grimmoir/lunera/core/updater/VersionComparison.kt
++++ b/feature/updates/src/main/kotlin/org/grimmoir/lunera/core/updater/VersionComparison.kt
+@@ -2,7 +2,7 @@ package org.grimmoir.lunera.core.updater
+ 
+ fun isNewerVersion(latestVersion: String, currentVersion: String): Boolean {
+     val latestVersionClean = latestVersion.removePrefix("Create-").substringBefore("-").removePrefix("b").removePrefix("v")
+-    val currentVersionClean = currentVersion.removePrefix("b").removePrefix("v")
++    val currentVersionClean = currentVersion.substringBefore("-").removePrefix("b").removePrefix("v")
+ 
+     val latestParts = latestVersionClean.split(".").map { it.toIntOrNull() ?: 0 }
+     val currentParts = currentVersionClean.split(".").map { it.toIntOrNull() ?: 0 }
+@@ -16,6 +16,10 @@ fun isNewerVersion(latestVersion: String, currentVersion: String): Boolean {
+         }
+     }
+ 
++    val latestBuild = latestVersion.substringAfter("-build.", "0").toIntOrNull() ?: return false
++    val installedBuild = currentVersion.substringAfter("-build.", "0").toIntOrNull() ?: return false
++    if (latestBuild != installedBuild) return latestBuild > installedBuild
++
+     // For equal version numbers, prefer stable over beta.
+     if (latestVersionClean == currentVersionClean) {
+         val latestIsBeta = latestVersion.startsWith("b")
+diff --git a/hig/build.gradle.kts b/hig/build.gradle.kts
+index a735708..ed11628 100644
+--- a/hig/build.gradle.kts
++++ b/hig/build.gradle.kts
+@@ -10,7 +10,7 @@ android {
+     buildToolsVersion = "37.0.0"
+ 
+     defaultConfig {
+-        minSdk = 26
++        minSdk = 23
+     }
+ 
+     compileOptions {
+diff --git a/innertube/build.gradle.kts b/innertube/build.gradle.kts
+index 49314e9..30b9f08 100644
+--- a/innertube/build.gradle.kts
++++ b/innertube/build.gradle.kts
+@@ -8,7 +8,7 @@ android {
+     compileSdk = 36
+ 
+     defaultConfig {
+-        minSdk = 26
++        minSdk = 23
+     }
+ 
+     compileOptions {
+diff --git a/integrations/build.gradle.kts b/integrations/build.gradle.kts
+index 96d8ac6..f261160 100644
+--- a/integrations/build.gradle.kts
++++ b/integrations/build.gradle.kts
+@@ -8,7 +8,7 @@ android {
+     compileSdk = 36
+ 
+     defaultConfig {
+-        minSdk = 26
++        minSdk = 23
+     }
+ 
+     compileOptions {
+diff --git a/lyrics/build.gradle.kts b/lyrics/build.gradle.kts
+index 3ed013f..d79967e 100644
+--- a/lyrics/build.gradle.kts
++++ b/lyrics/build.gradle.kts
+@@ -8,7 +8,7 @@ android {
+     compileSdk = 36
+ 
+     defaultConfig {
+-        minSdk = 26
++        minSdk = 23
+     }
+ 
+     compileOptions {
+diff --git a/spine/build.gradle.kts b/spine/build.gradle.kts
+index 3b286f0..a4d0c8c 100644
+--- a/spine/build.gradle.kts
++++ b/spine/build.gradle.kts
+@@ -8,7 +8,7 @@ android {
+     compileSdk = 36
+ 
+     defaultConfig {
+-        minSdk = 26
++        minSdk = 23
+     }
+ 
+     compileOptions {
+diff --git a/version.properties b/version.properties
+index e35c614..7f28fcb 100644
+--- a/version.properties
++++ b/version.properties
+@@ -1,5 +1,5 @@
+-VERSION_MAJOR=2
+-VERSION_MINOR=1
+-VERSION_PATCH=10
+-VERSION_REVISION=2
+-VERSION_CODE=20113
++VERSION_MAJOR=1
++VERSION_MINOR=0
++VERSION_PATCH=0
++VERSION_REVISION=0
++VERSION_CODE=8
