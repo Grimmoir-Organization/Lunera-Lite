@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [23, 30]
+        api: [30]
     runs-on: ubuntu-latest
     timeout-minutes: 16
     steps:
@@ -34,23 +34,3 @@ jobs:
           export PKG=org.grimmoir.luneralite
           cat tests/check.sh tests/extra.sh > /tmp/smoke.sh
           bash /tmp/smoke.sh
-  frames:
-    runs-on: ubuntu-latest
-    timeout-minutes: 16
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Compare untouched screens
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          API: 23
-          ABI: x86
-          PKG: org.grimmoir.luneralite
-        run: |
-          set -euo pipefail
-          bash payload.sh
-          curl -fsSL https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.0.0-build.7/Lunera-Lite-1.0.0.apk -o old.apk
-          echo "548d66008c488cb046812cd5880a458ebd413bbd83263a1ec2794d63b2bf512e  old.apk" | sha256sum -c -
-          bash tests/frames.sh

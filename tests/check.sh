@@ -31,8 +31,17 @@ if [ -f old.apk ];then adb install -g old.apk;fi
 adb install -r -g app.apk
 adb push /tmp/Check.wav /sdcard/Music/Check.wav
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Music/Check.wav
-sleep 3
-adb shell content query --uri content://media/external/audio/media --projection title:is_music
+# Android 11 can insert the row before its is_music flag is assigned.
+for attempt in {1..30}; do
+  rows=$(adb shell content query --uri content://media/external/audio/media --projection title:is_music)
+  echo "$rows"
+  if grep -Eq 'title=Check.*is_music=1' <<<"$rows"; then break; fi
+  if (( attempt % 5 == 0 )); then
+    adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///storage/emulated/0/Music/Check.wav
+  fi
+  sleep 2
+done
+grep -Eq 'title=Check.*is_music=1' <<<"$rows"
 adb logcat -c
 adb shell am start -W -n "$PKG/org.grimmoir.lunera.WelcomeActivity"
 sleep 7
