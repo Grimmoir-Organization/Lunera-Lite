@@ -1,4 +1,4 @@
-# Lunera Lite 1.0.1 validation
+# Lunera Lite 1.0.0 validation
 
 ## Reference implementations
 
@@ -15,7 +15,7 @@ The Java sources compiled, D8 generated DEX 035, and queue tests passed includin
 Signed test APK SHA-256
 
 ```
-b74aca524b4b31f7d923b9ab9bdef949c5c10c3976b110cb5381c6b7eef88847
+b55f7c2906a678e6dcbf9ca556dc28d0f779b262c91879f8119148b345dc3c0e
 ```
 
 Build Tools verified ZIP alignment and v1 signing for API 23, plus v2 and v3 for newer Android versions.
@@ -24,7 +24,7 @@ Build Tools verified ZIP alignment and v1 signing for API 23, plus v2 and v3 for
 
 The GitHub Actions workflow boots a stock x86 API 23 emulator and uses a generated WAV file. Run it from the Actions tab for a fresh source build with a temporary CI test key. The release signing key stays outside the repository.
 
-[Signed Android 6 upgrade run](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/49977198204) passed. This installed the rebuilt 1.0.0 and upgraded to the signed 1.0.1 APK on API 23. The script opened the menus, folder and playlist views, favourites and history, selected a track, operated both players and the queue, checked playing state after Home and stopped playback. No fatal Java exception was recorded. This does not reproduce the Lenovo firmware or confirm audible output.
+[Signed Android 6 upgrade run](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/49977198204) passed. This earlier test covered internal builds 1 and 2 on API 23. Build 3 retains the player code and changes the version metadata and displayed labels. The script opened the menus, folder and playlist views, favourites and history, selected a track, operated both players and the queue, checked playing state after Home and stopped playback. No fatal Java exception was recorded. This does not reproduce the Lenovo firmware or confirm audible output.
 
 ## Device checks still required
 

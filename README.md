@@ -1,12 +1,12 @@
 # Lunera Lite
 
-**1.0.1 · Android 6.0 or later · Offline music player**
+**1.0.0 · Android 6.0 or later · Offline music player**
 
 Lunera Lite is designed for phones with limited memory, starting with the Lenovo K3 Note. This is a signed test build. Android 6 device validation and battery measurements are still pending.
 
-## Changes in 1.0.1
+## Testing 1.0.0
 
-Install over the rebuilt 1.0.0 to keep the local library preferences. Songs, Folders, Favourites, History and Playlists are available from the bottom navigation. Back returns from a folder or playlist to its parent list. A mini player appears after a song is selected.
+Install over either earlier rebuild to keep local preferences. The public version stays at 1.0.0 until playback is confirmed on the Lenovo K3 Note. Only the internal Android version code increases for test updates. Songs, Folders, Favourites, History and Playlists are available from the bottom navigation. Back returns from a folder or playlist to its parent list. A mini player appears after a song is selected.
 
 Android 6 and 7 receive explicit media button and transport control registration. The player checks queue bounds and handles invalid media states during pause, seek and position reads.
 
@@ -50,7 +50,7 @@ java -ea -cp build org.grimmoir.luneralite.OrderTest
 The unsigned output is build/unsigned.apk. To sign, set LITE_STORE and LITE_PASS_FILE to private absolute paths outside the repository, then run the build again. The signer expects a single-key keystore. Never commit credentials.
 
 - Package ID `org.grimmoir.luneralite`
-- Version code 2
+- Version code 3
 - Minimum API 23, target API 36
 - Signing certificate SHA-256 `1852c4a54629160756c218eff3ec3bb316667b8a2f3e4de25943909ec0491dc0`
 

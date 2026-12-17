@@ -1,0 +1,43 @@
+name: Consolidate Lite 1.0.0 testing
+on:
+  push:
+    branches: [marshmallow-check]
+    paths: ['.github/workflows/consolidate.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.repository == 'Grimmoir-Organization/Lunera-Lite'
+    env:
+      GH_REPO: Grimmoir-Organization/Lunera-Lite
+      GH_TOKEN: ${{ github.token }}
+      APK: Lunera-Lite-1.0.0.apk
+      TAG: v1.0.0-build.3
+      SOURCE: c994ad5509f8d035a6e0956bce342c157a9cc60c
+    steps:
+      - shell: bash
+        run: |
+          set -euo pipefail
+          api="repos/$GH_REPO"
+          gh api "$api/contents/$APK?ref=$GITHUB_SHA" --jq .content | base64 -d > "$APK"
+          echo "b55f7c2906a678e6dcbf9ca556dc28d0f779b262c91879f8119148b345dc3c0e  $APK" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          cat > notes.md <<'NOTES'
+          **Android 6+ test build** · Install Lunera-Lite-1.0.0.apk over either previous rebuild. The same signing key and internal version code 3 allow an in-place upgrade.
+
+          This keeps the navigation and playback fixes. Version 1.0.0 stays in testing until playback is confirmed on the Lenovo K3 Note.
+
+          If the player closes, reopen it and choose **More → Last crash report → Copy**. Reports stay on your device.
+          NOTES
+          gh release create "$TAG" "$APK" SHA256SUMS.txt --target "$SOURCE" --prerelease --title "Lunera Lite 1.0.0" --notes-file notes.md
+          gh release download "$TAG" -p "$APK" -D check
+          (cd check && sha256sum -c ../SHA256SUMS.txt)
+          test "$(gh api "$api/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
+          for pair in 485846620:v1.0.1-rebuild.1 485273803:v1.0.0-rebuild.1; do
+            id=${pair%:*}
+            tag=${pair#*:}
+            test "$(gh api "$api/releases/$id" --jq .tag_name)" = "$tag"
+            gh api --method DELETE "$api/releases/$id"
+          done
