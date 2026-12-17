@@ -64,10 +64,11 @@ public final class Library extends Activity {
     boolean bound, scanning, resumed;
     String folder, playlist;
     int tab;
+    Runnable listener;
     final ServiceConnection connection=new ServiceConnection(){
         public void onServiceConnected(ComponentName n,IBinder b){
             audio=((Playback.Link)b).get();
-            audio.changed=()->{
+            audio.changed=listener=()->{
                 if(!resumed)needsRefresh=true;
                 else if(tab==3)refresh();
                 else updatePlayer();
@@ -154,7 +155,10 @@ public final class Library extends Activity {
         title=label("All songs",25,0xffffffff);title.setMinHeight(dp(58));fill(heading,title);
         root.addView(heading);
         status=button("Reading music…",14,()->{
-            if(tab==4)playlists(null);else access();
+            if(tab==4)input("Playlist name",name->{
+                if(!prefs.contains("list:"+name))prefs.edit().putString("list:"+name,"").apply();
+                playlist=name;refresh();
+            });else access();
         });root.addView(status);
         list=new ListView(this);list.setDivider(null);list.setAdapter(rows);
         list.setOnItemClickListener((p,v,i,id)->{
@@ -187,6 +191,8 @@ public final class Library extends Activity {
             tabs[i].setSingleLine();tabs[i].setPadding(0,dp(6),0,dp(5));tabs[i].setCompoundDrawablePadding(dp(4));fill(nav,tabs[i]);
         }
         root.addView(nav);setContentView(root);
+        getWindow().setStatusBarColor(INK);
+        getWindow().setNavigationBarColor(INK);
         bound=bindService(new Intent(this,Playback.class),connection,BIND_AUTO_CREATE);
         if(state!=null){
             tab=state.getInt("tab");folder=state.getString("folder");playlist=state.getString("playlist");
@@ -205,7 +211,7 @@ public final class Library extends Activity {
         else {status.setVisibility(View.VISIBLE);status.setText("Allow music access • Tap to retry");}
     }
     void scan(){
-        if(scanning)return;
+        if(scanning || isFinishing() || isDestroyed())return;
         scanning=true;status.setVisibility(View.VISIBLE);status.setText("Reading music…");
         worker.execute(()->{
             try {
@@ -256,7 +262,11 @@ public final class Library extends Activity {
             groups.addAll(keys);
         }
         Set<String> fav=prefs.getStringSet("fav",Collections.emptySet());
-        if(groupsOpen()){ /* rows use group names */ }else if(tab==3 || playlist!=null){
+        if(!groupsOpen())populateTracks(fav);
+        renderList();
+    }
+    void populateTracks(Set<String> fav){
+        if(tab==3 || playlist!=null){
             for(String key:prefs.getString(playlist==null?"history":"list:"+playlist,"").split(",")){
                 Track t=lookup.get(key);if(t!=null)visible.add(t);
             }
@@ -265,6 +275,8 @@ public final class Library extends Activity {
             for(Track t:songs)if(!excluded.contains(t.folder))visible.add(t);
         }
         else for(Track t:songs)if(tab==1?t.folder.equals(folder):fav.contains(Songs.key(t)))visible.add(t);
+    }
+    void renderList(){
         String heading=playlist!=null?playlist:folder!=null?shortPath(folder):tab==0?"All songs":TABS[tab];
         title.setText(heading+"  ·  "+rows.getCount());
         back.setVisibility(playlist!=null||folder!=null?View.VISIBLE:View.GONE);
@@ -275,7 +287,7 @@ public final class Library extends Activity {
             tabs[i].setSelected(tab==i);
             tabs[i].setCompoundDrawables(null,new Glyph(icons[i],color,dp(21)),null,null);
         }
-        if(!scanning){
+        if(!scanning && checkSelfPermission(permission())==PackageManager.PERMISSION_GRANTED){
             boolean create=tab==4 && playlist==null;
             status.setVisibility(rows.getCount()==0||create?View.VISIBLE:View.GONE);
             status.setText(create?"+  New playlist":songs.isEmpty()?"Allow access or rescan music":
@@ -376,7 +388,8 @@ public final class Library extends Activity {
         if(audio.playing)bar.postDelayed(pulse,1000);
     }
     void openPlayer(){
-        if(audio==null || audio.current()==null)return;
+        if(audio==null || audio.current()==null || (full!=null&&full.isShowing()))return;
+        Diagnostics.action="Open player";
         full=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
         LinearLayout l=box(false);l.setBackgroundColor(INK);l.setFitsSystemWindows(true);
         l.setPadding(dp(20),dp(24),dp(20),dp(24));
@@ -404,7 +417,7 @@ public final class Library extends Activity {
         fill(modes,button("Queue",13,()->{
             String[] names=new String[audio.queue.size()];
             for(int i=0;i<names.length;i++)names[i]=audio.queue.get(i).title;
-            choose("Play queue",names,i->audio.select(audio.queue,i));
+            choose("Play queue",names,i->{if(audio!=null)audio.select(audio.queue,i);});
         }));l.addView(modes);
         full.setContentView(l);full.setOnDismissListener(d->{
             bar.removeCallbacks(pulse);cover.setImageDrawable(null);artworkId=-1;artGeneration++;
@@ -414,7 +427,7 @@ public final class Library extends Activity {
     @Override protected void onPause(){resumed=false;if(bar!=null)bar.removeCallbacks(pulse);if(audio!=null)audio.save();super.onPause();}
     @Override protected void onDestroy(){
         if(full!=null)full.dismiss();
-        if(audio!=null)audio.changed=null;
+        if(audio!=null && audio.changed==listener)audio.changed=null;
         if(bound)unbindService(connection);
         worker.shutdownNow();super.onDestroy();
     }

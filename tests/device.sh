@@ -1,9 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 pkg=org.grimmoir.luneralite
-bash build.sh
-keytool -genkeypair -keystore /tmp/test.p12 -alias test -storepass android -keyalg RSA -validity 2 -dname CN=Test
-"$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:android --out /tmp/lite.apk build/unsigned.apk
+cp Lunera-Lite-1.0.1.apk /tmp/lite.apk
+echo "ea9d048eaabe7b0d5629e52c39343c7ee186fd37fe46aea157fd114a3bde5e1a  /tmp/lite.apk" | sha256sum -c -
+curl -fsSL https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.0.0-rebuild.1/Lunera-Lite-1.0.0.apk -o /tmp/old.apk
 python3 - <<'PY'
 import wave
 with wave.open('/tmp/Check.wav','wb') as f:
@@ -19,7 +19,8 @@ adb shell getprop ro.build.version.sdk
 adb shell input keyevent 82
 adb shell wm size 720x1280
 adb shell wm density 320
-adb install -g /tmp/lite.apk
+adb install -g /tmp/old.apk
+adb install -r /tmp/lite.apk
 adb push /tmp/Check.wav /sdcard/Music/Check.wav
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Music/Check.wav
 sleep 3
@@ -28,7 +29,8 @@ adb logcat -c
 adb shell am start -W -n "$pkg/.Library"
 sleep 2
 tap(){
-  adb shell uiautomator dump /sdcard/view.xml >/dev/null
+  adb shell rm -f /sdcard/view.xml
+  adb shell uiautomator dump /sdcard/view.xml
   adb exec-out cat /sdcard/view.xml > /tmp/view.xml
   read -r x y < <(python3 - "$1" <<'PY'
 import sys,re,xml.etree.ElementTree as ET
@@ -63,14 +65,21 @@ tap "Add favourite"
 tap Favourites
 tap Check
 adb shell dumpsys media_session | grep -E 'PlaybackState|luneralite'
+tap "Play or pause"
 tap "Open player"
-tap Pause
 tap Play
+sleep 1
+adb shell input keyevent 127
+sleep 1
+tap Play
+adb shell input keyevent 127
+sleep 1
 tap Next
+adb shell input keyevent 127
+sleep 1
 tap Queue
 back
 back
-tap "Play or pause"
 tap "Play or pause"
 adb shell input keyevent 3
 sleep 3
