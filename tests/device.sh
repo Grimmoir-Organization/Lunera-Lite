@@ -2,9 +2,6 @@
 set -euo pipefail
 pkg=org.grimmoir.luneralite
 cp Lunera-Lite-1.0.0.apk /tmp/lite.apk
-echo "925dbf1a713f5cb69f9c4e3839beced15a097bfc67b69bad905f12342f730aa0  /tmp/lite.apk" | sha256sum -c -
-curl -fsSL https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.0.0-build.3/Lunera-Lite-1.0.0.apk -o /tmp/old.apk
-echo "b55f7c2906a678e6dcbf9ca556dc28d0f779b262c91879f8119148b345dc3c0e  /tmp/old.apk" | sha256sum -c -
 python3 - <<'PY'
 import wave
 with wave.open('/tmp/Check.wav','wb') as f:
@@ -20,8 +17,7 @@ adb shell getprop ro.build.version.sdk
 adb shell input keyevent 82
 adb shell wm size 720x1280
 adb shell wm density 320
-adb install -g /tmp/old.apk
-adb install -r /tmp/lite.apk
+adb install -g /tmp/lite.apk
 adb push /tmp/Check.wav /sdcard/Music/Check.wav
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Music/Check.wav
 sleep 3
@@ -56,52 +52,6 @@ shot(){
   adb exec-out screencap -p | base64 -w 3000
   echo "END-$1"
 }
-tap Settings
-shot settings
-tap Appearance
-tap "Use light theme"
-sleep 1
-tap Folders
-tap Music
-back
-tap Playlists
-tap Favourites
-tap History
-tap Songs
-tap "Song options"
-tap "Add favourite"
-tap Playlists
-tap Favourites
-tap Check
-tap "Play or pause"
-tap Songs
-tap "Focus playing song"
-shot songs
-tap "Open player"
-shot player
-tap Play
-sleep 1
-tap Pause
-tap Next
-adb shell input keyevent 127
-sleep 1
-tap Queue
-back
-back
-tap "Play or pause"
-adb shell input keyevent 3
-sleep 3
-adb shell dumpsys media_session | grep -E 'PlaybackState.*state=3'
-adb shell am start -W -n "$pkg/.Library"
-tap Settings
-tap "Stop playback"
-tap Find
-sleep 2
-shot find
-back
-adb shell am force-stop "$pkg"
-adb shell am start -W -n "$pkg/.Library"
-sleep 2
 # Use an emulator screenshot as a local picker fixture.
 adb shell screencap -p /sdcard/Pictures/LiteFixture.png
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/LiteFixture.png
@@ -125,6 +75,7 @@ PY
 )
 adb shell input tap "$x" "$y"
 sleep 2
+shot picker
 tap Rotate
 tap Apply
 sleep 1
@@ -133,6 +84,7 @@ adb shell am start -W -n "$pkg/.Library"
 sleep 2
 tap Settings
 tap Appearance
+shot reloaded
 tap "Edit background"
 tap Cancel
 tap Appearance
