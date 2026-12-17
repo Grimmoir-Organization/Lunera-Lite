@@ -26,16 +26,16 @@ public final class Library extends Activity {
     LinearLayout player;
     TextView back;
     boolean groupsOpen(){return (tab==1&&folder==null)||(tab==4&&playlist==null);}
-    TextView title, mini, toggle, status, fullTitle, fullButton, elapsed;
+    TextView title, mini, toggle, status, fullTitle, elapsed;
     TextView[] tabs=new TextView[5];
     ListView list;
     SeekBar bar;
     Dialog full;
-    ImageView cover;
+    ImageView fullButton,cover;
     FrameLayout coverFrame;
     Backdrop playerBackground;
     void paintCover(Bitmap art){
-        cover.setImageBitmap(art);
+        cover.setScaleType(ImageView.ScaleType.FIT_CENTER);cover.setImageBitmap(art);
         // Preserve the complete image on wide album covers without empty bands.
         Bitmap tint=Bitmap.createScaledBitmap(art,10,10,true);
         android.graphics.drawable.BitmapDrawable backdrop=new android.graphics.drawable.BitmapDrawable(getResources(),tint);
@@ -53,7 +53,9 @@ public final class Library extends Activity {
         if(!resumed || artworkId==t.id)return;
         artworkId=t.id;
         int generation=++artGeneration;
-        coverFrame.setBackgroundColor(SOFT);cover.setImageResource(R.drawable.moon);
+        coverFrame.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xff57435c,0xff21192e,0xff552138}));
+        cover.setScaleType(ImageView.ScaleType.CENTER);cover.setImageResource(R.drawable.moon);
         playerBackground.crop=frame;playerBackground.invalidate();
         worker.execute(()->{
             android.graphics.Bitmap bitmap=Artwork.load(getContentResolver(),t);
@@ -105,7 +107,7 @@ public final class Library extends Activity {
         GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;
     }
     void glass(View v,int radius){
-        GradientDrawable g=shape(GLASS,radius);g.setStroke(1,0x55ffffff);v.setBackground(g);v.setElevation(dp(4));
+        GradientDrawable g=shape(GLASS,radius);g.setStroke(1,light?0x26000000:0x55ffffff);v.setBackground(g);v.setElevation(dp(4));
     }
     void gap(LinearLayout parent,int h){parent.addView(new Space(this),1,dp(h));}
     void round(ImageView v,int radius){
@@ -115,16 +117,14 @@ public final class Library extends Activity {
     TextView circle(String name,int kind,Runnable action){
         TextView v=tool(name,kind,action);glass(v,30);return v;
     }
-    void symbol(TextView v,int type,int size,int color){
-        v.setText("");v.setPadding(0,0,0,0);
-        v.setCompoundDrawables(null,null,null,null);
-        v.setForeground(new Glyph(type,color,dp(size)){
-            @Override public void draw(Canvas c){
-                int save=c.save();
-                c.translate((v.getWidth()-dp(size))/2f,(v.getHeight()-dp(size))/2f);
-                setBounds(0,0,dp(size),dp(size));super.draw(c);c.restoreToCount(save);
-            }
-        });
+    ImageView transport(String name,int type,int size,Runnable click){
+        ImageView view=new ImageView(this);
+        view.setContentDescription(name);
+        view.setScaleType(ImageView.ScaleType.CENTER);
+        view.setMinimumHeight(dp(48));
+        view.setImageDrawable(new Glyph(type,FG,dp(size)));
+        view.setOnClickListener(v->{Diagnostics.action=name;click.run();});
+        return view;
     }
     void colors(Window w){
         w.setStatusBarColor(INK);w.setNavigationBarColor(INK);
@@ -159,7 +159,7 @@ public final class Library extends Activity {
         return d;
     }
     TextView item(String s,int type,Runnable run){
-        TextView v=button(s,16,run);v.setGravity(Gravity.CENTER_VERTICAL);
+        TextView v=button(s,15,run);v.setSingleLine(false);v.setMaxLines(2);v.setGravity(Gravity.CENTER_VERTICAL);
         v.setTextColor(FG);v.setCompoundDrawablePadding(dp(14));v.setMinHeight(dp(52));
         v.setCompoundDrawables(new Glyph(type,PINK,dp(21)),null,new Glyph(Glyph.RIGHT,MUTED,dp(15)),null);
         return v;
@@ -186,14 +186,17 @@ public final class Library extends Activity {
         d.show();
     }
     void input(String name,TextInput result){
-        LinearLayout body=box(false);Dialog d=sheet(name,body);
+        LinearLayout body=box(false);body.setGravity(Gravity.TOP);body.setPadding(dp(16),dp(16),dp(16),dp(12));
+        Dialog d=page(body,true);
+        body.addView(header(name,d));gap(body,16);
         EditText field=new EditText(this);field.setSingleLine(true);field.setTextColor(FG);
         field.setHint(name.startsWith("Find")?"Song or artist":"Name");field.setHintTextColor(MUTED);
         field.setPadding(dp(15),dp(12),dp(15),dp(12));field.setBackground(shape(SOFT,16));body.addView(field);
         Runnable submit=()->{String value=field.getText().toString().trim();if(!value.isEmpty()){d.dismiss();result.run(value);}};
         LinearLayout buttons=box(true);fill(buttons,button("Cancel",16,d::dismiss));fill(buttons,button("OK",16,submit));
         body.addView(buttons);field.setOnEditorActionListener((v,i,e)->{submit.run();return true;});
-        d.show();field.requestFocus();d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        d.show();field.requestFocus();
     }
     void includeFolders(){
         Set<String> excluded=new HashSet<>(prefs.getStringSet("excluded",Collections.emptySet()));
@@ -330,11 +333,11 @@ public final class Library extends Activity {
         });
         FrameLayout stage=new FrameLayout(this);stage.addView(list);fill(root,stage);
         list.setCacheColorHint(0);list.setVerticalScrollBarEnabled(true);
-        list.setClipToPadding(false);list.setPadding(0,0,0,dp(106));
-        floats=box(false);
+        list.setClipToPadding(false);list.setPadding(0,0,0,dp(114));
+        floats=box(false);floats.setClipChildren(false);
         floats.addView(circle("Focus playing song",Glyph.FOCUS,this::focusSong));
         gap(floats,8);floats.addView(circle("Shuffle",Glyph.SHUFFLE,this::playRandom));
-        FrameLayout.LayoutParams anchor=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.END);
+        FrameLayout.LayoutParams anchor=new FrameLayout.LayoutParams(dp(48),-2,Gravity.BOTTOM|Gravity.END);
         anchor.setMargins(0,0,dp(4),dp(6));stage.addView(floats,anchor);
         player=box(true);glass(player,34);player.setVisibility(View.GONE);
         player.setPadding(dp(10),dp(4),dp(6),dp(4));
@@ -475,7 +478,7 @@ public final class Library extends Activity {
         icon(toggle,audio.playing?Glyph.PAUSE:Glyph.PLAY,FG);
         if(full!=null&&full.isShowing()){
             loadCover(t);fullTitle.setText(t.title);artist.setText(t.artist);
-            symbol(fullButton,audio.playing?Glyph.PAUSE:Glyph.PLAY,36,INK);
+            fullButton.setImageDrawable(new Glyph(audio.playing?Glyph.PAUSE:Glyph.PLAY,INK,dp(34)));
             fullButton.setContentDescription(audio.playing?"Pause":"Play");
             boolean fav=prefs.getStringSet("fav",Collections.emptySet()).contains(Songs.key(t));
             icon(like,Glyph.FAV,fav?PINK:FG);
@@ -537,15 +540,14 @@ public final class Library extends Activity {
         shuffle=tool("Shuffle",Glyph.SHUFFLE,()->{audio.shuffle=!audio.shuffle;modes();});
         repeat=tool("Repeat",Glyph.REPEAT,()->{audio.repeat=(audio.repeat+1)%3;modes();});
         controls.addView(shuffle);
-        TextView prev=tool("Previous",Glyph.PREV,()->audio.step(-1,false));symbol(prev,Glyph.PREV,32,FG);fill(controls,prev);
-        fullButton=button("Play",16,()->audio.toggle());fullButton.setBackground(shape(FG,40));
+        fill(controls,transport("Previous",Glyph.PREV,31,()->audio.step(-1,false)));
+        fullButton=transport("Play",Glyph.PLAY,34,()->audio.toggle());fullButton.setBackground(shape(FG,40));
         controls.addView(fullButton,dp(66),dp(66));
-        TextView next=tool("Next",Glyph.NEXT,()->audio.step(1,false));symbol(next,Glyph.NEXT,32,FG);fill(controls,next);
+        fill(controls,transport("Next",Glyph.NEXT,31,()->audio.step(1,false)));
         controls.addView(repeat);l.addView(controls);gap(l,12);
         LinearLayout footer=box(true);
         footer.addView(tool("Sleep timer",Glyph.CLOCK,this::timer));
-        TextView focus=tool("Focus playing song",Glyph.FOCUS,this::focusSong);
-        symbol(focus,Glyph.FOCUS,23,FG);fill(footer,focus);
+        fill(footer,transport("Focus playing song",Glyph.FOCUS,23,this::focusSong));
         footer.addView(tool("Queue",Glyph.LIST,this::queue));l.addView(footer);
         full.setOnDismissListener(d->{
             bar.removeCallbacks(pulse);cover.setImageDrawable(null);artworkId=-1;artGeneration++;

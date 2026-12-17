@@ -7,9 +7,11 @@ import android.graphics.drawable.Drawable;
 class Glyph extends Drawable {
     static final int SONG=0,FOLDER=1,LIST=2,FAV=3,CLOCK=4,FIND=5,MORE=6,PLAY=7,PAUSE=8,NEXT=9,BACK=10,PREV=11,FOCUS=12,SHUFFLE=13,REPEAT=14,ONE=15,DOWN=16,RIGHT=17,GEAR=18,SORT=19,IMAGE=20,STOP=21,EQUAL=22,CLOSE=23;
     final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-    final int kind;
+    final int kind,intrinsic;
+    @Override public int getIntrinsicWidth(){return intrinsic;}
+    @Override public int getIntrinsicHeight(){return intrinsic;}
     Glyph(int type,int color,int size){
-        kind=type;
+        kind=type;intrinsic=size;
         setBounds(0,0,size,size);
         p.setColor(color);p.setStrokeWidth(1.9f);
         p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
