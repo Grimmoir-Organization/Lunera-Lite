@@ -23,7 +23,7 @@ public final class Playback extends Service {
     final Runnable timeout=()->stopAudio();
     final Runnable idle=()->{ if (!playing && !resumeOnGain) stopAudio(); };
     final BroadcastReceiver unplug=new BroadcastReceiver() {
-        public void onReceive(Context c,Intent i) { pause(false); }
+        public void onReceive(Context c,Intent i) { if(prefs.getBoolean("unplug",true))pause(false); }
     };
     final AudioManager.OnAudioFocusChangeListener focus=value->{
         if (value==AudioManager.AUDIOFOCUS_GAIN) {
@@ -92,6 +92,7 @@ public final class Playback extends Service {
         }
     }
     void step(int direction,boolean completed) {
+        if(completed&&(afterTrack||prefs.getBoolean("stopEach",false))){stopAudio();prefs.edit().putInt("position",0).apply();return;}
         int next=Order.next(index,queue.size(),direction,shuffle,repeat,completed,random);
         if(next<0){stopAudio();prefs.edit().putInt("position",0).apply();return;}
         index=next;
@@ -101,7 +102,7 @@ public final class Playback extends Service {
     void play() {
         if(current()==null || playing) return;
         if(player==null) {
-            load(prefs.getLong("last",-1)==current().id?prefs.getInt("position",0):0);
+            load(prefs.getBoolean("resume",true)&&prefs.getLong("last",-1)==current().id?prefs.getInt("position",0):0);
             return;
         }
         if(!ready) return;
@@ -116,6 +117,10 @@ public final class Playback extends Service {
                 fail("Audio is in use. Try again.");return;
             }
             player.start();
+            startedAt=SystemClock.elapsedRealtime();
+            float rate=prefs.getFloat("speed",1),tone=prefs.getFloat("pitch",1);
+            if(rate!=1||tone!=1||rateChanged)tempo(rate,tone);
+            if(prefs.getBoolean("eq",false))attachEq();
             clock.removeCallbacks(idle);
             String key=Songs.key(current());
             String[] previous=prefs.getString("history","").split(",");
@@ -161,7 +166,7 @@ public final class Playback extends Service {
         if(playing) {
             try{player.pause();}
             catch(IllegalStateException e){stopAudio();return;}
-            playing=false;save();
+            record();playing=false;save();
         }
         if(!resumeOnGain) audio.abandonAudioFocus(focus);
         try{publish();}
@@ -172,18 +177,59 @@ public final class Playback extends Service {
         clock.postDelayed(idle,60000);
         update();
     }
+    long startedAt,timerUntil;
+    boolean afterTrack;
+    android.media.audiofx.Equalizer eq;
+    long listened(){
+        return prefs.getLong("listenMs",0)+(startedAt==0?0:SystemClock.elapsedRealtime()-startedAt);
+    }
+    void record(){
+        if(startedAt!=0){prefs.edit().putLong("listenMs",listened()).apply();startedAt=0;}
+    }
+    boolean attachEq(){
+        if(!ready||player==null)return false;
+        if(eq!=null)return true;
+        try{
+            eq=new android.media.audiofx.Equalizer(0,player.getAudioSessionId());
+            for(short b=0;b<eq.getNumberOfBands();b++){
+                short[] range=eq.getBandLevelRange();
+                int level=Math.max(range[0],Math.min(range[1],prefs.getInt("band"+b,0)));
+                eq.setBandLevel(b,(short)level);
+            }
+            eq.setEnabled(prefs.getBoolean("eq",false));return true;
+        }catch(RuntimeException e){dropEq();return false;}
+    }
+    void dropEq(){if(eq!=null){eq.release();eq=null;}}
+    boolean rateChanged;
+    void tempo(float speed,float pitch){
+        if(playing && ready){
+            try{
+                player.setPlaybackParams(new PlaybackParams().setSpeed(speed).setPitch(pitch));
+                rateChanged=speed!=1||pitch!=1;
+            }catch(RuntimeException e){
+                Toast.makeText(this,"Playback rate unsupported by this decoder",Toast.LENGTH_SHORT).show();
+                speed=1;pitch=1;
+            }
+        }
+        prefs.edit().putFloat("speed",speed).putFloat("pitch",pitch).apply();
+    }
+
     void timer(int minutes) {
+        afterTrack=minutes==-1;
+        timerUntil=minutes>0?SystemClock.elapsedRealtime()+minutes*60000L:0;
         clock.removeCallbacks(timeout);
         if(minutes>0) clock.postDelayed(timeout,minutes*60000L);
+        update();
     }
     void releasePlayer() {
+        record();dropEq();rateChanged=false;
         MediaPlayer previous=player;
         player=null;
         ready=playing=false;
         if(previous!=null)previous.release();
     }
     void clearAudio() {
-        clock.removeCallbacksAndMessages(null);
+        timerUntil=0;afterTrack=false;clock.removeCallbacksAndMessages(null);
         resumeOnGain=false;
         audio.abandonAudioFocus(focus);
         releasePlayer();

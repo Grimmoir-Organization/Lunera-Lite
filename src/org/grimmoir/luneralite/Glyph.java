@@ -5,7 +5,7 @@ import android.graphics.drawable.Drawable;
 
 // All paths share a 24-unit grid and inherit the active tab colour.
 class Glyph extends Drawable {
-    static final int SONG=0,FOLDER=1,LIST=2,FAV=3,CLOCK=4,FIND=5,MORE=6,PLAY=7,PAUSE=8,NEXT=9,BACK=10,PREV=11,FOCUS=12,SHUFFLE=13,REPEAT=14,ONE=15,DOWN=16,RIGHT=17,GEAR=18,SORT=19,IMAGE=20,STOP=21,EQUAL=22,CLOSE=23;
+    static final int SONG=0,FOLDER=1,LIST=2,FAV=3,CLOCK=4,FIND=5,MORE=6,PLAY=7,PAUSE=8,NEXT=9,BACK=10,PREV=11,FOCUS=12,SHUFFLE=13,REPEAT=14,ONE=15,DOWN=16,RIGHT=17,GEAR=18,SORT=19,IMAGE=20,STOP=21,EQUAL=22,CLOSE=23,VOLUME=24,QUIET=25,AIR=26,QUOTE=27,INFO=28,TRASH=29,SHARE=30,EDIT=31,BELL=32,MOON=33,UPDATE=34,CHECK=35,EQ=36;
     final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     final int kind,intrinsic;
     @Override public int getIntrinsicWidth(){return intrinsic;}
@@ -23,6 +23,30 @@ class Glyph extends Drawable {
         Path path=new Path();
         p.setStyle(Paint.Style.STROKE);
         switch(kind){
+            case VOLUME:case QUIET:
+                path.moveTo(2,9);path.lineTo(6,9);path.lineTo(12,4);path.lineTo(12,20);
+                path.lineTo(6,15);path.lineTo(2,15);path.close();p.setStyle(Paint.Style.FILL);c.drawPath(path,p);
+                p.setStyle(Paint.Style.STROKE);
+                if(kind==VOLUME){c.drawArc(6,6,18,18,-45,90,false,p);c.drawArc(2,2,22,22,-45,90,false,p);}break;
+            case AIR:
+                c.drawArc(3,3,21,21,124,292,false,p);c.drawArc(7,7,17,17,134,272,false,p);
+                path.moveTo(12,14);path.lineTo(7,23);path.lineTo(17,23);path.close();p.setStyle(Paint.Style.FILL);c.drawPath(path,p);break;
+            case QUOTE:
+                c.drawRoundRect(2,3,22,18,5,5,p);line(c,6,18,6,22);line(c,6,22,11,18);
+                for(int x:new int[]{8,15}){c.drawCircle(x,9,1.5f,p);line(c,x+1,10,x-1,13);}break;
+            case INFO:c.drawCircle(12,12,9,p);line(c,12,11,12,16);c.drawPoint(12,7,p);break;
+            case TRASH:
+                line(c,3,6,21,6);line(c,9,3,15,3);line(c,6,7,7,21);line(c,18,7,17,21);
+                line(c,7,21,17,21);line(c,10,10,10,17);line(c,14,10,14,17);break;
+            case SHARE:
+                path.moveTo(6,10);path.lineTo(4,10);path.lineTo(4,21);path.lineTo(20,21);path.lineTo(20,10);path.lineTo(18,10);c.drawPath(path,p);
+                line(c,12,14,12,2);line(c,12,2,8,6);line(c,12,2,16,6);break;
+            case EDIT:line(c,4,16,17,3);line(c,17,3,21,7);line(c,21,7,8,20);line(c,4,16,3,21);line(c,3,21,8,20);line(c,15,5,19,9);break;
+            case BELL:path.moveTo(4,17);path.lineTo(20,17);path.quadTo(18,14,18,10);path.cubicTo(18,1,6,1,6,10);path.quadTo(6,14,4,17);c.drawPath(path,p);line(c,11,21,13,21);break;
+            case MOON:path.moveTo(10,3);path.cubicTo(-4,8,6,28,20,17);path.cubicTo(11,19,6,10,10,3);c.drawPath(path,p);line(c,15,5,20,5);line(c,20,5,15,10);line(c,15,10,20,10);break;
+            case UPDATE:c.drawArc(3,3,21,21,-55,295,false,p);line(c,7,4,7,9);line(c,7,9,2,9);line(c,12,8,12,16);line(c,9,13,12,16);line(c,12,16,15,13);break;
+            case CHECK:line(c,4,12,10,18);line(c,10,18,21,6);break;
+            case EQ:for(int i=0;i<3;i++){int x=5+i*7,y=i==1?8:15;line(c,x,3,x,y-3);line(c,x,y+3,x,21);c.drawCircle(x,y,2.5f,p);}break;
             case FOCUS:
                 c.drawCircle(12,12,8,p);c.drawCircle(12,12,2,p);
                 for(int i=0;i<4;i++){line(c,12,1,12,6);c.rotate(90,12,12);}break;
