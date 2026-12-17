@@ -10,16 +10,24 @@ Install this APK over the earlier rebuild to keep local preferences. The public 
 
 Android 6 and 7 receive explicit media button and transport control registration. The player checks queue bounds and handles invalid media states during pause, seek and position reads.
 
-If Lite closes unexpectedly, reopen it and choose **Settings → Last crash report → Copy**. The app keeps one private Java crash report on the device. It includes the phone model, API level, last recorded action, exception classes and stack frames. The app never uploads the report. Use **Delete** to remove it. Native crashes, process kills and errors before initialization may leave no report.
+If Lite closes unexpectedly, reopen it and choose **Settings → About Lunera → Last crash report → Copy**. The app keeps one private Java crash report on the device. It includes the phone model, API level, last recorded action, exception classes and stack frames. The app never uploads the report. Use **Delete** to remove it. Native crashes, process kills and errors before initialization may leave no report.
 
 ## Listen
 
 1. Open Lunera Lite and grant access to local music.
 2. Tap a song to play it. Tap the mini player for artwork, seeking, shuffle, repeat and the queue.
-3. Open **Folders** to play a single folder. Under **Settings → Folders in All Songs**, clear any folders you want to hide from All Songs. They remain available in Folders.
-4. Tap the three dots beside a song or long-press it to change favourites, add it to a playlist or queue, or open its folder. **Find** scrolls to the first matching title or artist.
+3. Open **Folders** to play a single folder. Under **Settings → Library → Folders in All Songs**, clear any folders you want to hide from All Songs. They remain available in Folders.
+4. Tap the three dots beside a song or long-press it to change favourites, add it to a playlist or queue, or share the file. **Find** scrolls to the first matching title or artist.
 5. Use the floating crosshair above Shuffle to focus the current or last played song. Focus stays in the current list when possible. For excluded songs it opens the containing folder. The crosshair inside the player returns to the library.
 6. Use the gear to open **Settings** for rescanning, sleep timer, playback and diagnostics.
+
+## Player and sound
+
+The three dots on a library row open song information, queue, playlist, tag and file actions. The three dots next to the heart in Now Playing open Play speed & pitch, Set as ringtone, Edit tags, Move to a folder and Delete song. Tag changes live in Lite. Ringtones use the full track and require Android system settings access. Moving and deleting affect real files after confirmation and can require storage write access. Android may deny changes on protected storage.
+
+The volume slider adjusts media volume. Below it are Sleep timer, Details, Repeat and Equalizer. The bottom row opens lyrics, output and queue. Speed, pitch and equalizer support depend on the decoder and audio driver. Lyrics are imported as local text. Settings → Player & audio includes playback preferences and a stop-after-each-song option.
+
+Search Settings from the bottom of the screen. Software Update opens the releases page through your browser on request. Backup & restore saves local collections, excluding audio files. Listening statistics stay on the phone.
 
 ## Appearance
 
@@ -31,7 +39,7 @@ The library reads music indexed by Android MediaStore. An SD card must be mounte
 
 ## Design
 
-The library, folder queues, in-list search, mini player and separate playback service follow [Lunera 2.1.10.2](https://github.com/Grimmoir-Organization/Lunera/tree/v2.1.10.2). The implementation uses Java and Android framework APIs. No external runtime libraries, native binaries, analytics, network access or periodically scheduled work are bundled.
+The library, folder queues, in-list search, mini player and separate playback service follow [Lunera 2.1.10.2](https://github.com/Grimmoir-Organization/Lunera/tree/v2.1.10.2). The implementation uses Java and Android framework APIs. No external runtime libraries, native binaries, remote analytics, network access or periodically scheduled work are bundled.
 
 | Component | Responsibility |
 | --- | --- |
@@ -57,7 +65,7 @@ java -ea -cp build org.grimmoir.luneralite.OrderTest
 The unsigned output is build/unsigned.apk. To sign, set LITE_STORE and LITE_PASS_FILE to private absolute paths outside the repository, then run the build again. The signer expects a single-key keystore. Never commit credentials.
 
 - Package ID `org.grimmoir.luneralite`
-- Version code 4
+- Version code 5
 - Minimum API 23, target API 36
 - Signing certificate SHA-256 `1852c4a54629160756c218eff3ec3bb316667b8a2f3e4de25943909ec0491dc0`
 

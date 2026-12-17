@@ -699,6 +699,15 @@ public final class Library extends Activity {
             }catch(RuntimeException e){toast("This phone cannot use that file as a ringtone");}
         });
     }
+    boolean matchesFile(Track t){
+        if(t.fileName==null||!new File(t.fileName).getName().equals(t.fileName))return false;
+        boolean modern=Build.VERSION.SDK_INT>=29;
+        String column=modern?"relative_path":"_data";
+        String expected=modern?t.folder:new File(t.folder,t.fileName).getAbsolutePath();
+        try(android.database.Cursor c=getContentResolver().query(t.uri(),new String[]{column,"_display_name"},null,null,null)){
+            return c!=null&&c.moveToFirst()&&expected.equals(c.getString(0))&&t.fileName.equals(c.getString(1));
+        }
+    }
     void delete(Track t){
         confirm("Delete song?","Permanently delete “"+t.fileName+"” from device storage? This cannot be undone.","Delete",()->writable(()->{
             if(Build.VERSION.SDK_INT>=30){
@@ -707,7 +716,7 @@ public final class Library extends Activity {
             }
             worker.execute(()->{
                 try{
-                    if(getContentResolver().delete(t.uri(),null,null)!=1)throw new IllegalStateException();
+                    if(!matchesFile(t)||getContentResolver().delete(t.uri(),null,null)!=1)throw new IllegalStateException();
                     runOnUiThread(()->removed(t.id));
                 }catch(RuntimeException e){runOnUiThread(()->toast("Android denied deletion. File unchanged."));}
             });
@@ -720,6 +729,16 @@ public final class Library extends Activity {
     }
     void removed(long id){
         if(audio!=null&&audio.current()!=null&&audio.current().id==id){audio.stopAudio();audio.queue=Collections.emptyList();audio.index=0;player.setVisibility(View.GONE);if(full!=null)full.dismiss();}
+        else if(audio!=null&&audio.current()!=null){
+            List<Track> kept=new ArrayList<>();
+            int at=0;
+            for(int i=0;i<audio.queue.size();i++){
+                Track item=audio.queue.get(i);
+                if(i==audio.index)at=kept.size();
+                if(item.id!=id)kept.add(item);
+            }
+            audio.index=at;audio.queue=kept;
+        }
         if(!isDestroyed())scan();
     }
     long deletingId;
@@ -731,6 +750,7 @@ public final class Library extends Activity {
             String dest=destinations[i];
             confirm("Move to a folder","Move “"+t.fileName+"” to "+dest+"?","Move",()->writable(()->worker.execute(()->{
                 try{
+                    if(!matchesFile(t))throw new java.io.IOException();
                     ContentValues values=new ContentValues();
                     if(Build.VERSION.SDK_INT>=29){
                         values.put("relative_path",dest);
@@ -863,11 +883,12 @@ public final class Library extends Activity {
     }
     void menu(){
         Page p=new Page("Settings");settings=p.dialog;
-        settingsRow(p.block(),"Software Update",Glyph.UPDATE,GRAY,()->{
+        Runnable showUpdates=()->{
             Page updates=new Page("Software Update");note(updates.body,"Lunera Lite 1.0.0  ·  Build 5");
             settingsRow(updates.block(),"GitHub releases",Glyph.UPDATE,BLUE,()->launch(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/Grimmoir-Organization/Lunera-Lite/releases"))));
             note(updates.body,"Open the release list in your browser to check for an update.");updates.show();
-        });
+        };
+        settingsRow(p.block(),"Software Update",Glyph.UPDATE,GRAY,showUpdates);
         LinearLayout tools=p.block();
         settingsRow(tools,"Listening & app usage",Glyph.CLOCK,GRAY,this::usage);
         settingsRow(tools,"Backup & restore",Glyph.SHARE,GRAY,this::backup);
@@ -890,7 +911,7 @@ public final class Library extends Activity {
                 for(int i=1;i<p.body.indexOfChild(matches);i++)p.body.getChildAt(i).setVisibility(query.isEmpty()?View.VISIBLE:View.GONE);
                 matches.removeAllViews();p.sc.scrollTo(0,0);if(query.isEmpty())return;
                 String[] names={"Software Update","Listening & app usage","Backup & restore","Notifications","Appearance","Player & audio","Library","About Lunera","Themes & colors","Custom image background","Liquid Glass","Player design","Playback controls","Song transitions","Equalizer","Sleep timer","Music folders","Folders in All Songs","Last crash report","Play speed & pitch"};
-                Runnable[] actions={()->((LinearLayout)p.body.getChildAt(2)).getChildAt(0).performClick(),Library.this::usage,Library.this::backup,Library.this::notificationSettings,Library.this::appearance,Library.this::playerSettings,Library.this::librarySettings,Library.this::about,Library.this::themes,Library.this::backgroundOptions,Library.this::glassOptions,Library.this::design,Library.this::controls,Library.this::transitions,Library.this::equalizer,Library.this::timer,Library.this::folders,Library.this::includeFolders,Library.this::report,Library.this::tempo};
+                Runnable[] actions={showUpdates,Library.this::usage,Library.this::backup,Library.this::notificationSettings,Library.this::appearance,Library.this::playerSettings,Library.this::librarySettings,Library.this::about,Library.this::themes,Library.this::backgroundOptions,Library.this::glassOptions,Library.this::design,Library.this::controls,Library.this::transitions,Library.this::equalizer,Library.this::timer,Library.this::folders,Library.this::includeFolders,Library.this::report,Library.this::tempo};
                 for(int i=0;i<names.length;i++)if(names[i].toLowerCase(Locale.ROOT).contains(query))matches.addView(item(names[i],Glyph.FIND,actions[i]));
                 if(matches.getChildCount()==0)note(matches,"No settings found");
             }

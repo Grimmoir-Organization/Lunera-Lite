@@ -1,9 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 pkg=org.grimmoir.luneralite
-bash build.sh
-keytool -genkeypair -keystore /tmp/test.p12 -alias test -storepass android -keyalg RSA -validity 2 -dname CN=Test
-"$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:android --out /tmp/lite.apk build/unsigned.apk
+cp Lunera-Lite-1.0.0.apk /tmp/lite.apk
+echo "790ab313ab32a75dc564667acda96f41e79478e7ea7236206d73e08f53956156  /tmp/lite.apk" | sha256sum -c -
+curl -fsSL https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.0.0-build.4/Lunera-Lite-1.0.0.apk -o /tmp/old.apk
+echo "99200fcc568cd0d5bd616171cf461f638c464221a6af6a0818064374ebb77ae9  /tmp/old.apk" | sha256sum -c -
 python3 - <<'PY'
 import wave
 with wave.open('/tmp/Check.wav','wb') as f:
@@ -19,7 +20,8 @@ adb shell getprop ro.build.version.sdk
 adb shell input keyevent 82
 adb shell wm size 720x1280
 adb shell wm density 320
-adb install -g /tmp/lite.apk
+adb install -g /tmp/old.apk
+adb install -r /tmp/lite.apk
 adb push /tmp/Check.wav /sdcard/Music/Check.wav
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Music/Check.wav
 sleep 3
@@ -82,6 +84,8 @@ shot pitch
 tap Apply
 tap "Volume down"
 tap "Volume up"
+tap Equalizer
+back
 tap "Details"
 back
 tap "Repeat off"

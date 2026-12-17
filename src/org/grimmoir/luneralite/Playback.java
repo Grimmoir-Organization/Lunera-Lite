@@ -119,7 +119,7 @@ public final class Playback extends Service {
             player.start();
             startedAt=SystemClock.elapsedRealtime();
             float rate=prefs.getFloat("speed",1),tone=prefs.getFloat("pitch",1);
-            if(rate!=1||tone!=1)tempo(rate,tone);
+            if(rate!=1||tone!=1||rateChanged)tempo(rate,tone);
             if(prefs.getBoolean("eq",false))attachEq();
             clock.removeCallbacks(idle);
             String key=Songs.key(current());
@@ -200,10 +200,12 @@ public final class Playback extends Service {
         }catch(RuntimeException e){dropEq();return false;}
     }
     void dropEq(){if(eq!=null){eq.release();eq=null;}}
+    boolean rateChanged;
     void tempo(float speed,float pitch){
         if(playing && ready){
             try{
                 player.setPlaybackParams(new PlaybackParams().setSpeed(speed).setPitch(pitch));
+                rateChanged=speed!=1||pitch!=1;
             }catch(RuntimeException e){
                 Toast.makeText(this,"Playback rate unsupported by this decoder",Toast.LENGTH_SHORT).show();
                 speed=1;pitch=1;
@@ -220,7 +222,7 @@ public final class Playback extends Service {
         update();
     }
     void releasePlayer() {
-        record();dropEq();
+        record();dropEq();rateChanged=false;
         MediaPlayer previous=player;
         player=null;
         ready=playing=false;
