@@ -10,7 +10,7 @@ with zipfile.ZipFile(apk) as z:
     assert z.read('classes.dex')[:8]==b'dex\n035\0'
 meta=subprocess.check_output([tools/'aapt','dump','badging',apk],text=True)
 assert "sdkVersion:'23'" in meta and "versionName='1.0.0'" in meta
-assert "versionCode='3'" in meta
+assert "versionCode='4'" in meta
 assert 'android.permission.INTERNET' not in meta
 api=ET.parse(home/'platforms/android-36/data/api-versions.xml')
 classes={c.get('name'):c for c in api.findall('class')}

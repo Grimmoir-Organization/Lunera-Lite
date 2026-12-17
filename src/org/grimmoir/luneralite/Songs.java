@@ -9,9 +9,9 @@ import java.util.*;
 
 final class Songs {
     static final class Track {
-        final long id, album;
+        final long id, album; final int duration;
         final String title, artist, folder;
-        Track(long id, String title, String artist, String folder,long album) {
+        Track(long id, String title, String artist, String folder,long album,int duration) {this.duration=duration;
             this.album=album;
             this.id=id;
             this.title=title==null?"Untitled":title;
@@ -22,7 +22,7 @@ final class Songs {
     }
     static List<Track> scan(ContentResolver resolver) {
         boolean modern=Build.VERSION.SDK_INT>=29;
-        String[] columns={"_id","title","artist",modern?"relative_path":"_data","album_id"};
+        String[] columns={"_id","title","artist",modern?"relative_path":"_data","album_id","duration"};
         List<Track> songs=new ArrayList<>();
         try (Cursor c=resolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                 columns,"is_music!=0",null,"title COLLATE NOCASE ASC")) {
@@ -30,7 +30,7 @@ final class Songs {
             while (c.moveToNext()) {
                 String path=c.getString(3);
                 if (!modern && path!=null) path=new File(path).getParent();
-                songs.add(new Track(c.getLong(0),c.getString(1),c.getString(2),path==null?"Other":path,c.getLong(4)));
+                songs.add(new Track(c.getLong(0),c.getString(1),c.getString(2),path==null?"Other":path,c.getLong(4),c.getInt(5)));
             }
         }
         return songs;
