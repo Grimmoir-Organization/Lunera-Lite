@@ -1,0 +1,9 @@
+{
+  "description": "Lunera Lite 1.0.0 · Faster startup and GitHub updates",
+  "image": "",
+  "changelog": [
+    {"title":"Less motion","items":["Open the library directly without a logo sequence.","Stationary album artwork and backgrounds replace the animated effects. Choose a still photo in Appearance."]},
+    {"title":"Smaller download","items":["Japanese lyrics display in their original script. The optional transliteration dictionary has been removed."]},
+    {"title":"Software Update","items":["Lite checks its own GitHub releases. You can turn off pre-release or automatic checks in Settings."]}
+  ]
+}
