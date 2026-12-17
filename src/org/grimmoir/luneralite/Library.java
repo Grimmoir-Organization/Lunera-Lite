@@ -502,7 +502,7 @@ public final class Library extends Activity {
     void queue(){
         if(audio==null)return;
         List<Track> snapshot=new ArrayList<>(audio.queue);String[] names=new String[snapshot.size()+1];names[snapshot.size()]="Saved queues";
-        for(int i=0;i<names.length;i++)names[i]=snapshot.get(i).title;
+        for(int i=0;i<snapshot.size();i++)names[i]=snapshot.get(i).title;
         choose("Play queue",names,i->{if(i==snapshot.size())savedQueue(null);else if(audio!=null)audio.select(snapshot,i);});
     }
     void openPlayer(){
@@ -1243,6 +1243,9 @@ public final class Library extends Activity {
     }
     SeekBar slider(int value,Pick changed){
         SeekBar v=new SeekBar(this);v.setMax(100);v.setProgress(value);
+        v.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(light?0x553c3547:0x66ffffff));
+        v.setSplitTrack(false);
+        GradientDrawable knob=shape(PINK,6);knob.setSize(dp(11),dp(11));v.setThumb(knob);
         v.setProgressTintList(android.content.res.ColorStateList.valueOf(PINK));
         v.setThumbTintList(android.content.res.ColorStateList.valueOf(PINK));
         v.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){

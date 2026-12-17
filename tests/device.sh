@@ -2,7 +2,7 @@
 set -euo pipefail
 pkg=org.grimmoir.luneralite
 cp Lunera-Lite-1.0.0.apk /tmp/lite.apk
-echo "790ab313ab32a75dc564667acda96f41e79478e7ea7236206d73e08f53956156  /tmp/lite.apk" | sha256sum -c -
+echo "8cd6574789ed69cee6de1fc63000f2ed6f92b543308adae08f69d91bbef77b35  /tmp/lite.apk" | sha256sum -c -
 curl -fsSL https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.0.0-build.4/Lunera-Lite-1.0.0.apk -o /tmp/old.apk
 echo "99200fcc568cd0d5bd616171cf461f638c464221a6af6a0818064374ebb77ae9  /tmp/old.apk" | sha256sum -c -
 python3 - <<'PY'
@@ -95,6 +95,8 @@ tap Pause
 tap Next
 adb shell input keyevent 127
 sleep 1
+tap Queue
+tap "Saved queues"
 tap Queue
 back
 back
