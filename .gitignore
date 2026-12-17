@@ -1,6 +1,5 @@
-build/
-*.jks
+/build/
+*.apk
 *.p12
 *.keystore
-*.apk
-*.txt
+local.properties
