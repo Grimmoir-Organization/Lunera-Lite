@@ -20,7 +20,7 @@ jobs:
           java-version: 21
       - name: Assemble from pinned source
         run: |
-          sdkmanager "platforms;android-37" "build-tools;37.0.0" "platforms;android-36" "build-tools;36.0.0" >/tmp/sdk.log
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "build-tools;37.0.0" "platforms;android-36" "build-tools;36.0.0" >/tmp/sdk.log
           bash build.sh
       - name: Sign with disposable emulator key
         run: |
