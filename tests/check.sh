@@ -65,7 +65,7 @@ tap Next
 tap 'Music folders'
 shot folders
 tap 'Music'
-tap 'Done.*'
+tap 'Done · 1 folders'
 tap 'Get Started'
 sleep 7
 shot library
@@ -73,7 +73,7 @@ tap 'Check(.wav)?'
 sleep 4
 shot mini
 adb shell dumpsys media_session|grep 'PlaybackState'
-adb shell input tap 176 1020
+adb shell input tap 180 1030
 sleep 3
 shot player
 adb shell dumpsys window windows|grep mCurrentFocus
