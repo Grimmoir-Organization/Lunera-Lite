@@ -24,6 +24,7 @@ jobs:
         run: |
           set -euo pipefail
           bash payload.sh
+          curl -sS -D - -o /dev/null https://api.github.com/repos/Grimmoir-Organization/Lunera-Lite/releases | grep -iE "^http|^x-ratelimit" || true
           if [ "$API" = 23 ]; then
             export ABI=x86
             curl -fsSL https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.0.0-build.7/Lunera-Lite-1.0.0.apk -o old.apk
