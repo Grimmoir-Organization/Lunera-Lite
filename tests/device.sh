@@ -2,7 +2,7 @@
 set -euo pipefail
 pkg=org.grimmoir.luneralite
 cp Lunera-Lite-1.0.0.apk /tmp/lite.apk
-echo "d7bb82030c1e0832972dcc80fa1feb2611cb98f39644cb767eb252564441590b  /tmp/lite.apk" | sha256sum -c -
+echo "f7cd800c579ae6c84b8e2941dd8967c75cad41ffda26398cbd2f3f826c914dbc  /tmp/lite.apk" | sha256sum -c -
 curl -fsSL https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.0.0-build.5/Lunera-Lite-1.0.0.apk -o /tmp/old.apk
 echo "8cd6574789ed69cee6de1fc63000f2ed6f92b543308adae08f69d91bbef77b35  /tmp/old.apk" | sha256sum -c -
 shot(){ echo "SNAP-$1"; adb exec-out screencap -p | base64 -w 3000; echo "END-$1"; }
@@ -115,6 +115,11 @@ adb shell dumpsys media_session | grep -E 'PlaybackState.*state=3'
 adb shell am start -W -n "$pkg/.Library"
 tap Settings
 tap "Player & audio"
+tap "Playback controls"
+shot controls
+tap "Keep screen on"
+tap "Keep screen on"
+back
 tap "Stop playback"
 tap Find
 sleep 1
@@ -125,6 +130,9 @@ tap Cancel
 adb shell am force-stop "$pkg"
 adb shell am start -W -n "$pkg/.Library"
 sleep 2
+tap "Open player"
+tap "Repeat all"
+back
 # Use an emulator screenshot as a local picker fixture.
 adb shell screencap -p /sdcard/Pictures/LiteFixture.png
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/LiteFixture.png

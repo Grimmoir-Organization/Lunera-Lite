@@ -576,7 +576,13 @@ public final class Library extends Activity {
         v.setEllipsize(android.text.TextUtils.TruncateAt.MARQUEE);
         v.postDelayed(()->{if(v.isShown()&&android.text.TextUtils.equals(value,v.getText()))v.setSelected(true);},3000);
     }
+    void screen(){
+        boolean keep=prefs.getBoolean("screen",false)&&audio!=null&&audio.playing;
+        getWindow().getDecorView().setKeepScreenOn(keep);
+        if(full!=null&&full.isShowing())full.getWindow().getDecorView().setKeepScreenOn(keep);
+    }
     void updatePlayer(){
+        screen();
         rows.notifyDataSetChanged();
         if(audio==null||audio.current()==null)return;
         Track t=audio.current();player.setVisibility(View.VISIBLE);
@@ -673,7 +679,7 @@ public final class Library extends Activity {
         l.addView(bar,-1,dp(30));LinearLayout times=box(true);
         elapsed=label("",12,MUTED);end=label("",12,MUTED);elapsed.setPadding(0,0,0,0);end.setPadding(0,0,0,0);fill(times,elapsed);times.addView(end);l.addView(times);
         LinearLayout controls=box(true);
-        shuffle=tool("Shuffle",Glyph.SHUFFLE,()->{audio.shuffle=!audio.shuffle;modes();});
+        shuffle=tool("Shuffle",Glyph.SHUFFLE,()->{audio.shuffle=!audio.shuffle;audio.saveModes();modes();});
 
         controls.addView(shuffle,dp(40),dp(46));
         fill(controls,transport("Previous",Glyph.PREV,40,()->audio.step(-1,false)));
@@ -751,13 +757,13 @@ public final class Library extends Activity {
     void playerMenu(View anchor,Track track){
         if(track==null)return;
         Dialog d=new Dialog(this,android.R.style.Theme_Material_NoActionBar);dialogs.add(d);
-        LinearLayout b=box(false);b.setBackground(shape(CARD,19));b.setPadding(dp(7),dp(6),dp(7),dp(6));
+        LinearLayout b=box(false);b.setBackground(shape(CARD,20));b.setPadding(dp(7),dp(6),dp(7),dp(6));
         ScrollView scroll=new ScrollView(this);scroll.addView(b);d.setContentView(scroll);
         Window w=d.getWindow();w.setBackgroundDrawable(new ColorDrawable(0));w.setDimAmount(.25f);
         w.setWindowAnimations(0);w.setGravity(Gravity.TOP|Gravity.END);
         WindowManager.LayoutParams lp=w.getAttributes();lp.x=dp(15);int[] pos=new int[2];anchor.getLocationOnScreen(pos);
         lp.y=Math.max(dp(12),pos[1]-dp(262));w.setAttributes(lp);
-        w.setLayout(Math.min(dp(254),getResources().getDisplayMetrics().widthPixels-dp(32)),-2);
+        w.setLayout(Math.min(dp(232),getResources().getDisplayMetrics().widthPixels-dp(32)),-2);
         d.setCanceledOnTouchOutside(true);
         action(b,d,"Play speed & pitch",Glyph.SORT,this::tempo);
         action(b,d,"Set as ringtone",Glyph.BELL,()->ringtone(track));
@@ -797,6 +803,7 @@ public final class Library extends Activity {
         if(audio.current()==null){audio.select(Collections.singletonList(t),0);return;}
         audio.queue=new ArrayList<>(audio.queue);audio.queue.add(next?audio.index+1:audio.queue.size(),t);
         if(next)audio.shuffle=false;
+        audio.saveQueue();audio.saveModes();
         toast(next?"Playing next":"Added to queue");
     }
     void savedQueue(Track t){
@@ -882,7 +889,7 @@ public final class Library extends Activity {
         }
     }
     void removed(long id){
-        if(audio!=null&&audio.current()!=null&&audio.current().id==id){audio.stopAudio();audio.queue=Collections.emptyList();audio.index=0;player.setVisibility(View.GONE);if(full!=null)full.dismiss();}
+        if(audio!=null&&audio.current()!=null&&audio.current().id==id){audio.stopAudio();audio.queue=Collections.emptyList();audio.index=0;audio.saveQueue();player.setVisibility(View.GONE);if(full!=null)full.dismiss();}
         else if(audio!=null&&audio.current()!=null){
             List<Track> kept=new ArrayList<>();
             int at=0;
@@ -891,7 +898,7 @@ public final class Library extends Activity {
                 if(i==audio.index)at=kept.size();
                 if(item.id!=id)kept.add(item);
             }
-            audio.index=at;audio.queue=kept;
+            audio.index=at;audio.queue=kept;audio.saveQueue();
         }
         if(!isDestroyed())scan();
     }
@@ -1026,7 +1033,7 @@ public final class Library extends Activity {
     }
     void pageSwitch(LinearLayout block,String title,String key,boolean initial,Runnable callback){
         LinearLayout line=box(true);line.setMinimumHeight(dp(54));line.setPadding(dp(6),0,dp(14),0);
-        TextView name=label(title,15,FG);name.setSingleLine(false);fill(line,name);
+        TextView name=label(title,16,FG);name.setSingleLine(false);fill(line,name);
         ImageView state=new ImageView(this);line.addView(state,dp(48),dp(28));
         Runnable draw=()->{
             boolean enabled=prefs.getBoolean(key,initial);state.setContentDescription(title+(enabled?", on":", off"));
@@ -1122,7 +1129,13 @@ public final class Library extends Activity {
         p.show();
     }
     void controls(){
-        Page p=new Page("Playback controls");LinearLayout b=p.block();
+        Page p=new Page("Playback controls");
+        note(p.body,"Playback");LinearLayout b=p.block();
+        pageSwitch(b,"Remember last queue","rememberQueue",true,()->{if(audio!=null)audio.saveQueue();});
+        pageSwitch(b,"Remember shuffle and repeat","rememberModes",true,()->{if(audio!=null)audio.saveModes();});
+        note(p.body,"Audio");b=p.block();
+        pageSwitch(b,"Pause when muted","pauseMuted",false,()->{if(audio!=null&&prefs.getBoolean("pauseMuted",false)&&level()==0&&audio.playing)audio.pause(false);});
+        pageSwitch(b,"Keep screen on","screen",false,this::screen);
         pageSwitch(b,"Pause when unplugged","unplug",true,()->{});
         pageSwitch(b,"Show volume bar","volumeBar",true,()->{});
         pageSwitch(b,"Remember position","resume",true,()->{});
@@ -1280,7 +1293,7 @@ public final class Library extends Activity {
         LinearLayout actions=box(true);
         timerText=option("Sleep timer",Glyph.MOON,this::timer);fill(actions,timerText);
         fill(actions,option("Details",Glyph.INFO,()->details(audio.current())));
-        repeat=option("Repeat off",Glyph.REPEAT,()->{audio.repeat=(audio.repeat+1)%3;updateOptions();});
+        repeat=option("Repeat off",Glyph.REPEAT,()->{audio.repeat=(audio.repeat+1)%3;audio.saveModes();updateOptions();});
         fill(actions,repeat);fill(actions,option("Equalizer",Glyph.EQ,this::equalizer));
         if(prefs.getBoolean("showOptions",true))l.addView(actions);
         LinearLayout footer=box(true);
