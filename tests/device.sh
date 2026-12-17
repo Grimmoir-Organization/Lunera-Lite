@@ -49,9 +49,13 @@ PY
   adb shell dumpsys window windows | grep mCurrentFocus
 }
 back(){ adb shell input keyevent 4; sleep 1; }
+shot(){ echo "SNAP-$1"; adb exec-out screencap -p | base64 -w 3000; echo "END-$1"; }
 tap Settings
+shot settings
 tap Appearance
-tap "Use light theme"
+shot appearance
+tap "Themes & colors"
+tap Light
 sleep 1
 tap Folders
 tap Music
@@ -61,6 +65,7 @@ tap Favourites
 tap History
 tap Songs
 tap "Song options"
+shot librarymenu
 tap "Add favourite"
 tap Playlists
 tap Favourites
@@ -69,6 +74,17 @@ tap "Play or pause"
 tap Songs
 tap "Focus playing song"
 tap "Open player"
+shot player
+tap "Player options"
+shot playermenu
+tap "Play speed & pitch"
+shot pitch
+tap Apply
+tap "Volume down"
+tap "Volume up"
+tap "Details"
+back
+tap "Repeat off"
 tap Play
 sleep 1
 tap Pause
@@ -84,6 +100,8 @@ sleep 3
 adb shell dumpsys media_session | grep -E 'PlaybackState.*state=3'
 adb shell am start -W -n "$pkg/.Library"
 tap Settings
+tap "Player & audio"
+shot audio
 tap "Stop playback"
 tap Find
 sleep 2
@@ -97,6 +115,7 @@ adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:
 sleep 2
 tap Settings
 tap Appearance
+tap "Custom image background"
 tap "Custom image background"
 sleep 2
 adb shell uiautomator dump /sdcard/view.xml
@@ -122,9 +141,11 @@ adb shell am start -W -n "$pkg/.Library"
 sleep 2
 tap Settings
 tap Appearance
+tap "Custom image background"
 tap "Edit background"
 tap Cancel
 tap Appearance
+tap "Custom image background"
 tap "Reset background"
 adb logcat -d -b crash
 if adb logcat -d -b crash | grep -q "FATAL EXCEPTION"; then exit 1; fi

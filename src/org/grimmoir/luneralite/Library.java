@@ -1,5 +1,6 @@
 package org.grimmoir.luneralite;
 import android.app.*;
+import java.io.File;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.*;
@@ -41,7 +42,7 @@ public final class Library extends Activity {
         android.graphics.drawable.BitmapDrawable backdrop=new android.graphics.drawable.BitmapDrawable(getResources(),tint);
         backdrop.setFilterBitmap(true);
         coverFrame.setBackground(backdrop);
-        if(frame.source==null){
+        if(frame.source==null && prefs.getBoolean("tintArt",true)){
             Backdrop.Crop gradient=new Backdrop.Crop(tint,null);
             gradient.dim=light?74:68;playerBackground.crop=gradient;playerBackground.invalidate();
         }
@@ -131,8 +132,9 @@ public final class Library extends Activity {
         w.setWindowAnimations(0);
         if(light)w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
     }
+    final Set<Dialog> dialogs=Collections.newSetFromMap(new WeakHashMap<Dialog,Boolean>());
     Dialog page(LinearLayout content,boolean background){
-        Dialog d=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
+        Dialog d=new Dialog(this,android.R.style.Theme_Material_NoActionBar);dialogs.add(d);
         FrameLayout host=new FrameLayout(this);
         if(background){
             Backdrop bg=new Backdrop(this,frame,light);
@@ -146,7 +148,7 @@ public final class Library extends Activity {
         TextView txt=label(name,25,FG);txt.setPadding(dp(14),0,0,0);fill(h,txt);return h;
     }
     Dialog sheet(String name,LinearLayout content){
-        Dialog d=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
+        Dialog d=new Dialog(this,android.R.style.Theme_Material_NoActionBar);dialogs.add(d);
         Window w=d.getWindow();w.setBackgroundDrawable(new ColorDrawable(0));w.setGravity(Gravity.BOTTOM);
         w.setWindowAnimations(0);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.38f);
         LinearLayout card=box(false);card.setBackground(shape(CARD,26));card.setPadding(dp(16),dp(10),dp(16),dp(12));
@@ -288,11 +290,15 @@ public final class Library extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         prefs=getSharedPreferences("library",0);
-        light=prefs.getBoolean("light",false);
+        setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
+        String theme=prefs.getString("theme",prefs.getBoolean("light",false)?"Light":"Dark");
+        light="Light".equals(theme)||("System".equals(theme)&&(getResources().getConfiguration().uiMode&48)!=32);
         INK=light?0xfffaf9fb:0xff14121b;
         FG=light?0xff131217:0xfffaf9ff;MUTED=light?0xff595965:0xffc4bdcd;
         GLASS=light?0xdafaf9fc:0xd52a2734;SOFT=light?0x1f121217:0x25ffffff;
         CARD=light?0xfffaf9fc:0xff24212d;PINK=light?0xffc61e4d:0xffff7393;
+        if(!prefs.getBoolean("glass",true))GLASS=CARD;
+        PINK=prefs.getInt("accent",PINK);
         frame=new Backdrop.Crop(null,null);
         FrameLayout host=new FrameLayout(this);host.setFitsSystemWindows(true);
         wallpaper=new Backdrop(this,frame,light);host.addView(wallpaper);
@@ -383,6 +389,11 @@ public final class Library extends Activity {
         else scan();
     }
     @Override public void onRequestPermissionsResult(int code,String[] names,int[] results){
+        if(code==55){
+            Runnable run=pendingWrite;pendingWrite=null;
+            if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED&&run!=null)run.run();
+            else toast("Storage permission required for that change");return;
+        }
         if(code==4 && results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED)scan();
         else {status.setVisibility(View.VISIBLE);status.setText("Allow music access • Tap to retry");}
     }
@@ -394,11 +405,9 @@ public final class Library extends Activity {
                 List<Track> found=Songs.scan(getContentResolver());
                 runOnUiThread(()->{
                     if(isDestroyed())return;
-                    scanning=false;songs=found;lookup.clear();totals.clear();
-                    for(Track t:songs){Integer n=totals.get(t.folder);totals.put(t.folder,n==null?1:n+1);}
-                    for(Track t:songs)lookup.put(Songs.key(t),t);
-                    if(audio!=null)audio.restore(songs);
-                    refresh();
+                    scanning=false;allTracks=found;
+                    for(Track t:found)readTags(t);
+                    applyLibrary();
                 });
             }catch(RuntimeException e){
                 runOnUiThread(()->{scanning=false;status.setText("Unable to scan • Tap to retry");});
@@ -478,7 +487,7 @@ public final class Library extends Activity {
         icon(toggle,audio.playing?Glyph.PAUSE:Glyph.PLAY,FG);
         if(full!=null&&full.isShowing()){
             loadCover(t);fullTitle.setText(t.title);artist.setText(t.artist);
-            fullButton.setImageDrawable(new Glyph(audio.playing?Glyph.PAUSE:Glyph.PLAY,INK,dp(34)));
+            fullButton.setImageDrawable(new Glyph(audio.playing?Glyph.PAUSE:Glyph.PLAY,FG,dp(52)));
             fullButton.setContentDescription(audio.playing?"Pause":"Play");
             boolean fav=prefs.getStringSet("fav",Collections.emptySet()).contains(Songs.key(t));
             icon(like,Glyph.FAV,fav?PINK:FG);
@@ -487,15 +496,14 @@ public final class Library extends Activity {
         }
     }
     void modes(){
+        updateOptions();
         icon(shuffle,Glyph.SHUFFLE,audio.shuffle?PINK:FG);
-        icon(repeat,audio.repeat==2?Glyph.ONE:Glyph.REPEAT,audio.repeat==0?FG:PINK);
-        repeat.setContentDescription(new String[]{"Repeat off","Repeat all","Repeat one"}[audio.repeat]);
     }
     void queue(){
         if(audio==null)return;
-        List<Track> snapshot=new ArrayList<>(audio.queue);String[] names=new String[snapshot.size()];
+        List<Track> snapshot=new ArrayList<>(audio.queue);String[] names=new String[snapshot.size()+1];names[snapshot.size()]="Saved queues";
         for(int i=0;i<names.length;i++)names[i]=snapshot.get(i).title;
-        choose("Play queue",names,i->{if(audio!=null)audio.select(snapshot,i);});
+        choose("Play queue",names,i->{if(i==snapshot.size())savedQueue(null);else if(audio!=null)audio.select(snapshot,i);});
     }
     void openPlayer(){
         if(audio==null || audio.current()==null || (full!=null&&full.isShowing()))return;
@@ -504,7 +512,7 @@ public final class Library extends Activity {
         l.setPadding(dp(22),dp(10),dp(22),dp(16));
         LinearLayout head=box(true);head.addView(tool("Collapse",Glyph.DOWN,full::dismiss));
         TextView heading=label("Now playing",16,FG);heading.setGravity(Gravity.CENTER);fill(head,heading);
-        head.addView(tool("Song options",Glyph.MORE,()->options(audio.current())));l.addView(head);
+        head.addView(tool("Focus playing song",Glyph.FOCUS,this::focusSong));l.addView(head);
         FrameLayout well=new FrameLayout(this);fill(l,well);
         FrameLayout square=coverFrame=new FrameLayout(this);
         square.setOutlineProvider(new ViewOutlineProvider(){
@@ -525,7 +533,9 @@ public final class Library extends Activity {
             Set<String> fav=new HashSet<>(prefs.getStringSet("fav",Collections.emptySet()));
             String id=Songs.key(audio.current());if(!fav.remove(id))fav.add(id);
             prefs.edit().putStringSet("fav",fav).apply();refresh();
-        });info.addView(like);l.addView(info);gap(l,6);
+        });info.addView(like);
+        info.addView(tool("Player options",Glyph.MORE,()->playerMenu(info,audio.current())));
+        l.addView(info);gap(l,2);
         bar=slider(0,x->{});bar.setContentDescription("Seek");
         bar.setProgressTintList(android.content.res.ColorStateList.valueOf(FG));
         bar.setThumbTintList(android.content.res.ColorStateList.valueOf(FG));
@@ -538,18 +548,17 @@ public final class Library extends Activity {
         elapsed=label("",12,MUTED);end=label("",12,MUTED);fill(times,elapsed);times.addView(end);l.addView(times);
         LinearLayout controls=box(true);
         shuffle=tool("Shuffle",Glyph.SHUFFLE,()->{audio.shuffle=!audio.shuffle;modes();});
-        repeat=tool("Repeat",Glyph.REPEAT,()->{audio.repeat=(audio.repeat+1)%3;modes();});
-        controls.addView(shuffle);
+
+        controls.addView(shuffle,dp(40),dp(46));
         fill(controls,transport("Previous",Glyph.PREV,31,()->audio.step(-1,false)));
-        fullButton=transport("Play",Glyph.PLAY,34,()->audio.toggle());fullButton.setBackground(shape(FG,40));
+        fullButton=transport("Play",Glyph.PLAY,52,()->audio.toggle());
         controls.addView(fullButton,dp(66),dp(66));
         fill(controls,transport("Next",Glyph.NEXT,31,()->audio.step(1,false)));
-        controls.addView(repeat);l.addView(controls);gap(l,12);
-        LinearLayout footer=box(true);
-        footer.addView(tool("Sleep timer",Glyph.CLOCK,this::timer));
-        fill(footer,transport("Focus playing song",Glyph.FOCUS,23,this::focusSong));
-        footer.addView(tool("Queue",Glyph.LIST,this::queue));l.addView(footer);
+        controls.addView(tool("Play speed & pitch",Glyph.SORT,this::tempo),dp(42),dp(46));
+        l.addView(controls);soundControls(l);
+        getContentResolver().registerContentObserver(android.provider.Settings.System.CONTENT_URI,true,volumeObserver);
         full.setOnDismissListener(d->{
+            getContentResolver().unregisterContentObserver(volumeObserver);volume=null;timerText=null;
             bar.removeCallbacks(pulse);cover.setImageDrawable(null);artworkId=-1;artGeneration++;
         });full.show();updatePlayer();
     }
@@ -568,21 +577,178 @@ public final class Library extends Activity {
             }toast("No match");
         });
     }
+    void confirm(String title,String message,String positive,Runnable run){
+        LinearLayout b=box(false);Dialog d=sheet(title,b);note(b,message);
+        LinearLayout buttons=box(true);fill(buttons,button("Cancel",16,d::dismiss));
+        fill(buttons,button(positive,16,()->{d.dismiss();run.run();}));b.addView(buttons);d.show();
+    }
+    void details(Track t){
+        if(t==null)return;
+        LinearLayout b=box(false);Dialog d=sheet("Song info",b);
+        for(String[] pair:new String[][]{{"Title",t.title},{"Artist",t.artist},{"Album",t.albumName},{"Duration",time(t.duration)},{"Format",t.mime},{"File",t.fileName},{"Folder",t.folder}}){
+            b.addView(label(pair[0],13,MUTED));TextView field=label(pair[1],16,FG);field.setSingleLine(false);b.addView(field);gap(b,7);
+        }d.show();
+    }
+    void action(LinearLayout b,Dialog d,String name,int glyph,Runnable click){
+        TextView v=button(name,14,()->{d.dismiss();click.run();});v.setGravity(Gravity.CENTER_VERTICAL);v.setMinHeight(dp(48));
+        boolean danger=name.startsWith("Delete");int tint=danger?0xffeb4052:FG;
+        v.setSingleLine(false);v.setTextColor(tint);v.setCompoundDrawables(new Glyph(glyph,tint,dp(20)),null,null,null);v.setCompoundDrawablePadding(dp(10));
+        b.addView(v);
+    }
+    void playerMenu(View anchor,Track track){
+        if(track==null)return;
+        Dialog d=new Dialog(this,android.R.style.Theme_Material_NoActionBar);dialogs.add(d);
+        LinearLayout b=box(false);b.setBackground(shape(CARD,19));b.setPadding(dp(7),dp(6),dp(7),dp(6));
+        ScrollView scroll=new ScrollView(this);scroll.addView(b);d.setContentView(scroll);
+        Window w=d.getWindow();w.setBackgroundDrawable(new ColorDrawable(0));w.setDimAmount(.25f);
+        w.setWindowAnimations(0);w.setGravity(Gravity.TOP|Gravity.END);
+        WindowManager.LayoutParams lp=w.getAttributes();lp.x=dp(15);lp.y=dp(55);w.setAttributes(lp);
+        w.setLayout(Math.min(dp(254),getResources().getDisplayMetrics().widthPixels-dp(32)),-2);
+        d.setCanceledOnTouchOutside(true);
+        action(b,d,"Play speed & pitch",Glyph.SORT,this::tempo);
+        action(b,d,"Set as ringtone",Glyph.BELL,()->ringtone(track));
+        action(b,d,"Edit tags",Glyph.EDIT,()->editTags(track));
+        action(b,d,"Move to a folder",Glyph.FOLDER,()->move(track));
+        action(b,d,"Delete song",Glyph.TRASH,()->delete(track));d.show();
+    }
     void options(Track t){
-        String key=Songs.key(t);
+        if(t==null)return;
+        LinearLayout b=box(false);Dialog d=sheet(t.title,b);
+        LinearLayout h=box(true);ImageView art=new ImageView(this);round(art,9);thumb(art,t);h.addView(art,dp(40),dp(40));
+        fill(h,label(t.artist,14,MUTED));String key=Songs.key(t);
         Set<String> fav=new HashSet<>(prefs.getStringSet("fav",Collections.emptySet()));
-        choose(t.title,new String[]{fav.contains(key)?"Remove favourite":"Add favourite","Add to playlist","Add to queue",playlist!=null?"Remove from playlist":"Show folder"},i->{
-            if(i==0){
-                if(!fav.remove(key))fav.add(key);
-                prefs.edit().putStringSet("fav",fav).apply();refresh();
-            }else if(i==1)playlists(key);
-            else if(i==2 && audio!=null){
-                if(audio.current()==null)audio.select(Collections.singletonList(t),0);
-                else {audio.queue=new ArrayList<>(audio.queue);audio.queue.add(t);toast("Added to queue");}
-            }else if(i==3){
-                if(playlist==null){folder=t.folder;showTab(1);}
-                else editList(playlist,key,false);
+        boolean liked=fav.contains(key);
+        TextView heart=tool(liked?"Remove favourite":"Add favourite",Glyph.FAV,()->{
+            if(!fav.remove(key))fav.add(key);
+            prefs.edit().putStringSet("fav",fav).apply();refresh();d.dismiss();
+        });
+        icon(heart,Glyph.FAV,liked?PINK:FG);h.addView(heart);b.addView(h);
+        action(b,d,"Song info",Glyph.INFO,()->details(t));
+        action(b,d,"Play after current song",Glyph.NEXT,()->enqueue(t,true));
+        action(b,d,"Add to currently playing queue",Glyph.LIST,()->enqueue(t,false));
+        action(b,d,"Add to a queue",Glyph.LIST,()->savedQueue(t));
+        action(b,d,"Add to playlists",Glyph.SONG,()->playlists(key));
+        action(b,d,"Edit tags",Glyph.EDIT,()->editTags(t));
+        action(b,d,"Move to a folder",Glyph.FOLDER,()->move(t));
+        action(b,d,"Share",Glyph.SHARE,()->{
+            Intent i=new Intent(Intent.ACTION_SEND).setType(t.mime==null?"audio/*":t.mime).putExtra(Intent.EXTRA_STREAM,t.uri());
+            i.setClipData(ClipData.newUri(getContentResolver(),t.title,t.uri()));i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            launch(Intent.createChooser(i,"Share song"));
+        });
+        if(playlist!=null)action(b,d,"Remove from playlist",Glyph.LIST,()->editList(playlist,key,false));
+        action(b,d,"Delete permanently",Glyph.TRASH,()->delete(t));d.show();
+    }
+    void enqueue(Track t,boolean next){
+        if(audio==null)return;
+        if(audio.current()==null){audio.select(Collections.singletonList(t),0);return;}
+        audio.queue=new ArrayList<>(audio.queue);audio.queue.add(next?audio.index+1:audio.queue.size(),t);
+        if(next)audio.shuffle=false;
+        toast(next?"Playing next":"Added to queue");
+    }
+    void savedQueue(Track t){
+        List<String> names=new ArrayList<>();for(String k:prefs.getAll().keySet())if(k.startsWith("queue:"))names.add(k.substring(6));
+        Collections.sort(names);
+        if(t!=null)names.add(0,"New queue");
+        if(names.isEmpty()){toast("Use a song’s three dots to save a queue");return;}
+        choose(t==null?"Saved queues":"Add to a queue",names.toArray(new String[0]),i->{
+            if(t==null){
+                List<Track> tracks=new ArrayList<>();
+                for(String id:prefs.getString("queue:"+names.get(i),"").split(","))if(lookup.containsKey(id))tracks.add(lookup.get(id));
+                if(!tracks.isEmpty()&&audio!=null)audio.select(tracks,0);else toast("No available tracks");return;
             }
+            if(i==0)input("Queue name",name->appendQueue(name,t));else appendQueue(names.get(i),t);
+        });
+    }
+    void appendQueue(String name,Track t){
+        String k="queue:"+name,old=prefs.getString(k,"");prefs.edit().putString(k,old.isEmpty()?Songs.key(t):old+","+t.id).apply();toast("Added to "+name);
+    }
+    void editTags(Track t){
+        LinearLayout b=box(false);Dialog d=sheet("Edit tags",b);
+        note(b,"Changes are saved in Lunera Lite only. Original audio files stay unchanged.");
+        EditText[] fields=new EditText[3];String[] keys={"Title","Artist","Album"};
+        for(int i=0;i<3;i++){
+            b.addView(label(keys[i],13,MUTED));EditText field=new EditText(this);fields[i]=field;
+            field.setSingleLine(true);field.setTextColor(FG);field.setText(new String[]{t.title,t.artist,t.albumName}[i]);b.addView(field);
+        }
+        b.addView(button("Save",16,()->{
+            if(fields[0].getText().toString().trim().isEmpty()){toast("Enter a title");return;}
+            SharedPreferences.Editor ed=prefs.edit();for(int i=0;i<3;i++)ed.putString(keys[i]+":"+t.id,fields[i].getText().toString().trim());
+            ed.apply();readTags(t);if(audio!=null)for(Track q:audio.queue)if(t.id==q.id)readTags(q);
+            refresh();d.dismiss();
+        }));d.show();
+    }
+    void readTags(Track t){
+        t.title=prefs.getString("Title:"+t.id,t.title);t.artist=prefs.getString("Artist:"+t.id,t.artist);
+        t.albumName=prefs.getString("Album:"+t.id,t.albumName);
+    }
+    Runnable pendingWrite;
+    void writable(Runnable action){
+        if(Build.VERSION.SDK_INT<=28&&checkSelfPermission("android.permission.WRITE_EXTERNAL_STORAGE")!=PackageManager.PERMISSION_GRANTED){
+            pendingWrite=action;requestPermissions(new String[]{"android.permission.WRITE_EXTERNAL_STORAGE"},55);
+        }else action.run();
+    }
+    void ringtone(Track t){
+        confirm("Set as ringtone","Use the full track “"+t.title+"” as the phone ringtone?","Set ringtone",()->{
+            if(!android.provider.Settings.System.canWrite(this)){
+                toast("Allow system settings access, then choose the song again");
+                launch(new Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS,android.net.Uri.parse("package:"+getPackageName())));return;
+            }
+            try{
+                android.media.RingtoneManager.setActualDefaultRingtoneUri(this,android.media.RingtoneManager.TYPE_RINGTONE,t.uri());
+                toast("Ringtone requested");
+            }catch(RuntimeException e){toast("This phone cannot use that file as a ringtone");}
+        });
+    }
+    void delete(Track t){
+        confirm("Delete song?","Permanently delete “"+t.fileName+"” from device storage? This cannot be undone.","Delete",()->writable(()->{
+            if(Build.VERSION.SDK_INT>=30){
+                try{deletingId=t.id;startIntentSenderForResult(ModernFiles.delete(getContentResolver(),t.uri()),56,null,0,0,0);}
+                catch(Exception e){toast("Unable to request deletion");}return;
+            }
+            worker.execute(()->{
+                try{
+                    if(getContentResolver().delete(t.uri(),null,null)!=1)throw new IllegalStateException();
+                    runOnUiThread(()->removed(t.id));
+                }catch(RuntimeException e){runOnUiThread(()->toast("Android denied deletion. File unchanged."));}
+            });
+        }));
+    }
+    static final class ModernFiles {
+        static IntentSender delete(ContentResolver resolver,android.net.Uri uri){
+            return android.provider.MediaStore.createDeleteRequest(resolver,Collections.singletonList(uri)).getIntentSender();
+        }
+    }
+    void removed(long id){
+        if(audio!=null&&audio.current()!=null&&audio.current().id==id){audio.stopAudio();audio.queue=Collections.emptyList();audio.index=0;player.setVisibility(View.GONE);if(full!=null)full.dismiss();}
+        if(!isDestroyed())scan();
+    }
+    long deletingId;
+    void move(Track t){
+        TreeSet<String> folders=new TreeSet<>(totals.keySet());folders.remove(t.folder);
+        if(folders.isEmpty()){toast("No other music folder available");return;}
+        String[] destinations=folders.toArray(new String[0]);
+        choose("Move to a folder",destinations,i->{
+            String dest=destinations[i];
+            confirm("Move to a folder","Move “"+t.fileName+"” to "+dest+"?","Move",()->writable(()->worker.execute(()->{
+                try{
+                    ContentValues values=new ContentValues();
+                    if(Build.VERSION.SDK_INT>=29){
+                        values.put("relative_path",dest);
+                        if(getContentResolver().update(t.uri(),values,null,null)!=1)throw new java.io.IOException();
+                    }else{
+                        File from=new File(t.folder,t.fileName),to=new File(dest,t.fileName);
+                        if(!from.isFile()||!new File(dest).isDirectory()||to.exists()||!from.renameTo(to))throw new java.io.IOException();
+                        try{
+                            values.put("_data",to.getAbsolutePath());
+                            if(getContentResolver().update(t.uri(),values,null,null)!=1)throw new java.io.IOException();
+                        }catch(Exception e){
+                            if(!to.renameTo(from))android.media.MediaScannerConnection.scanFile(this,new String[]{to.getAbsolutePath()},null,null);
+                            throw e;
+                        }
+                    }
+                    runOnUiThread(()->{if(!isDestroyed())scan();toast("Moved to "+shortPath(dest));});
+                }catch(Exception e){runOnUiThread(()->toast("Could not move. Check folder access and file name."));}
+            })));
         });
     }
     void editList(String name,String key,boolean add){
@@ -660,29 +826,366 @@ public final class Library extends Activity {
         gap(page,20);LinearLayout v=box(false);v.setBackground(shape(GLASS,22));page.addView(v);return v;
     }
     void timer(){
-        choose("Sleep timer",new String[]{"Off","15 min","30 min","60 min"},i->{
-            if(audio!=null)audio.timer(new int[]{0,15,30,60}[i]);toast(i==0?"Timer off":"Sleep timer set");
+        choose("Sleep timer",new String[]{"Off","15 min","30 min","60 min","End of song"},i->{
+            if(audio!=null)audio.timer(new int[]{0,15,30,60,-1}[i]);toast(i==0?"Timer off":"Sleep timer set");
         });
     }
     Dialog settings;
+    long opened;
+    final int PURPLE=0xffaf52de,BLUE=0xff3478f6,RED=0xffff375f,GRAY=0xff8e8e93,ORANGE=0xffff9500;
+    final class Page {
+        final LinearLayout host=box(false),body=box(false);
+        final Dialog dialog=page(host,true);
+        final ScrollView sc=new ScrollView(Library.this);
+        Page(String title){
+            host.setGravity(Gravity.TOP);host.setPadding(dp(14),dp(8),dp(14),dp(8));
+            LinearLayout h=box(true);h.addView(circle("Back",Glyph.BACK,dialog::dismiss));host.addView(h);
+            sc.addView(body);fill(host,sc);
+            TextView name=label(title,title.length()>19?23:31,FG);
+            name.setMinHeight(dp(62));body.addView(name);
+        }
+        LinearLayout block(){return group(body);}
+        void show(){gap(body,16);dialog.show();}
+    }
+    void note(LinearLayout target,String text){
+        TextView t=label(text,14,MUTED);t.setSingleLine(false);t.setPadding(dp(12),dp(9),dp(12),dp(9));target.addView(t);
+    }
+    void pageSwitch(LinearLayout block,String title,String key,boolean initial,Runnable callback){
+        LinearLayout line=box(true);line.setMinimumHeight(dp(54));line.setPadding(dp(6),0,dp(14),0);
+        TextView name=label(title,15,FG);name.setSingleLine(false);fill(line,name);
+        TextView state=label("",12,FG);state.setGravity(Gravity.CENTER);line.addView(state,dp(50),dp(28));
+        Runnable draw=()->{
+            boolean enabled=prefs.getBoolean(key,initial);state.setText(enabled?"On":"Off");
+            state.setTextColor(enabled?0xffffffff:FG);state.setBackground(shape(enabled?0xff228657:SOFT,16));
+        };draw.run();
+        line.setOnClickListener(v->{prefs.edit().putBoolean(key,!prefs.getBoolean(key,initial)).apply();draw.run();callback.run();});
+        block.addView(line);
+    }
     void menu(){
-        LinearLayout content=box(false);settings=page(content,true);
-        content.setPadding(dp(16),dp(16),dp(16),dp(12));
-        content.addView(header("Settings",settings));
-        ScrollView sc=new ScrollView(this);LinearLayout body=box(false);sc.addView(body);fill(content,sc);
-        LinearLayout group=group(body);
-        settingsRow(group,"Appearance",Glyph.IMAGE,0xffab53cc,this::appearance);
-        settingsRow(group,"Sleep timer",Glyph.CLOCK,0xfffb415f,this::timer);
-        settingsRow(group,"Stop playback",Glyph.STOP,0xffe34a60,()->{if(audio!=null)audio.stopAudio();settings.dismiss();});
-        group=group(body);
-        settingsRow(group,"Folders in All Songs",Glyph.FOLDER,0xffe49022,this::includeFolders);
-        settingsRow(group,"Rescan music",Glyph.SONG,0xff328ddd,()->{settings.dismiss();missing.clear();thumbs.evictAll();access();});
-        group=group(body);
-        settingsRow(group,"Last crash report",Glyph.LIST,0xff878792,this::report);
-        gap(body,22);TextView version=label("Lunera Lite  1.0.0",13,MUTED);version.setGravity(Gravity.CENTER);body.addView(version);
-        settings.show();
+        Page p=new Page("Settings");settings=p.dialog;
+        settingsRow(p.block(),"Software Update",Glyph.UPDATE,GRAY,()->{
+            Page updates=new Page("Software Update");note(updates.body,"Lunera Lite 1.0.0  ·  Build 5");
+            settingsRow(updates.block(),"GitHub releases",Glyph.UPDATE,BLUE,()->launch(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/Grimmoir-Organization/Lunera-Lite/releases"))));
+            note(updates.body,"Open the release list in your browser to check for an update.");updates.show();
+        });
+        LinearLayout tools=p.block();
+        settingsRow(tools,"Listening & app usage",Glyph.CLOCK,GRAY,this::usage);
+        settingsRow(tools,"Backup & restore",Glyph.SHARE,GRAY,this::backup);
+        settingsRow(tools,"Notifications",Glyph.BELL,GRAY,this::notificationSettings);
+        LinearLayout design=p.block();
+        settingsRow(design,"Appearance",Glyph.IMAGE,PURPLE,this::appearance);
+        settingsRow(design,"Player & audio",Glyph.PLAY,RED,this::playerSettings);
+        settingsRow(p.block(),"Library",Glyph.SONG,ORANGE,this::librarySettings);
+        settingsRow(p.block(),"About Lunera",Glyph.INFO,GRAY,this::about);
+        EditText search=new EditText(this);search.setHint("Search");search.setSingleLine(true);
+        search.setCompoundDrawables(new Glyph(Glyph.FIND,MUTED,dp(19)),null,null,null);
+        search.setCompoundDrawablePadding(dp(9));search.setTextColor(FG);search.setHintTextColor(MUTED);
+        search.setPadding(dp(16),dp(9),dp(16),dp(9));search.setTextSize(16);glass(search,24);
+        LinearLayout matches=box(false);p.body.addView(matches);p.host.addView(search,-1,dp(46));
+        search.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+            public void onTextChanged(CharSequence s,int a,int b,int c){}
+            public void afterTextChanged(android.text.Editable value){
+                String query=value.toString().trim().toLowerCase(Locale.ROOT);
+                for(int i=1;i<p.body.indexOfChild(matches);i++)p.body.getChildAt(i).setVisibility(query.isEmpty()?View.VISIBLE:View.GONE);
+                matches.removeAllViews();p.sc.scrollTo(0,0);if(query.isEmpty())return;
+                String[] names={"Software Update","Listening & app usage","Backup & restore","Notifications","Appearance","Player & audio","Library","About Lunera","Themes & colors","Custom image background","Liquid Glass","Player design","Playback controls","Song transitions","Equalizer","Sleep timer","Music folders","Folders in All Songs","Last crash report","Play speed & pitch"};
+                Runnable[] actions={()->((LinearLayout)p.body.getChildAt(2)).getChildAt(0).performClick(),Library.this::usage,Library.this::backup,Library.this::notificationSettings,Library.this::appearance,Library.this::playerSettings,Library.this::librarySettings,Library.this::about,Library.this::themes,Library.this::backgroundOptions,Library.this::glassOptions,Library.this::design,Library.this::controls,Library.this::transitions,Library.this::equalizer,Library.this::timer,Library.this::folders,Library.this::includeFolders,Library.this::report,Library.this::tempo};
+                for(int i=0;i<names.length;i++)if(names[i].toLowerCase(Locale.ROOT).contains(query))matches.addView(item(names[i],Glyph.FIND,actions[i]));
+                if(matches.getChildCount()==0)note(matches,"No settings found");
+            }
+        });
+        p.host.setFocusableInTouchMode(true);p.host.requestFocus();p.dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);p.show();
     }
     void appearance(){
+        Page p=new Page("Appearance");note(p.body,"Theme & colors");LinearLayout b=p.block();
+        settingsRow(b,"Themes & colors",Glyph.IMAGE,PURPLE,this::themes);
+        settingsRow(b,"Liquid Glass",Glyph.FOCUS,0xff32ade6,this::glassOptions);
+        settingsRow(b,"Player design",Glyph.PLAY,RED,this::design);
+        settingsRow(p.block(),"Custom image background",Glyph.IMAGE,PURPLE,()->{p.dialog.dismiss();backgroundOptions();});
+        p.show();
+    }
+    void themes(){
+        Page p=new Page("Themes & colors");LinearLayout b=p.block();
+        for(String mode:new String[]{"Light","Dark","System"}){
+            settingsRow(b,mode,mode.equals(prefs.getString("theme",light?"Light":"Dark"))?Glyph.CHECK:Glyph.MOON,PURPLE,()->{
+                prefs.edit().putString("theme",mode).apply();p.dialog.dismiss();recreate();
+            });
+        }
+        note(p.body,"Accent color");
+        LinearLayout accents=box(true);p.body.addView(accents);
+        for(int c:new int[]{0xffe63360,0xff8356cd,0xff2879cf,0xff13885d,0xffcc6715}){
+            TextView swatch=button("",14,()->{prefs.edit().putInt("accent",c).apply();recreate();});
+            swatch.setContentDescription("Accent "+Integer.toHexString(c));swatch.setBackground(shape(c,26));fill(accents,swatch);
+        }
+        settingsRow(p.block(),"Custom image background",Glyph.IMAGE,PURPLE,()->{p.dialog.dismiss();backgroundOptions();});
+        p.show();
+    }
+    void glassOptions(){
+        Page p=new Page("Liquid Glass");LinearLayout b=p.block();
+        pageSwitch(b,"Translucent surfaces","glass",true,this::recreate);
+        note(p.body,"Lite uses static translucent panels to keep scrolling smooth.");p.show();
+    }
+    void design(){
+        Page p=new Page("Player design");LinearLayout b=p.block();
+        pageSwitch(b,"Artwork colors","tintArt",true,()->{});
+        pageSwitch(b,"Show volume bar","volumeBar",true,()->{});
+        pageSwitch(b,"Show player options","showOptions",true,()->{});
+        note(p.body,"Changes apply the next time you open Now Playing.");p.show();
+    }
+    void playerSettings(){
+        Page p=new Page("Player & audio");LinearLayout b=p.block();
+        settingsRow(b,"Playback controls",Glyph.SORT,0xff5856d6,this::controls);
+        settingsRow(b,"Song transitions",Glyph.SHUFFLE,PURPLE,this::transitions);
+        b=p.block();settingsRow(b,"Equalizer",Glyph.EQ,BLUE,this::equalizer);
+        settingsRow(b,"Play speed & pitch",Glyph.SORT,ORANGE,this::tempo);
+        settingsRow(b,"Sleep timer",Glyph.MOON,PURPLE,this::timer);
+        settingsRow(b,"Stop playback",Glyph.STOP,RED,()->{if(audio!=null)audio.stopAudio();p.dialog.dismiss();if(settings!=null)settings.dismiss();});
+        p.show();
+    }
+    void controls(){
+        Page p=new Page("Playback controls");LinearLayout b=p.block();
+        pageSwitch(b,"Pause when unplugged","unplug",true,()->{});
+        pageSwitch(b,"Show volume bar","volumeBar",true,()->{});
+        pageSwitch(b,"Remember position","resume",true,()->{});
+        settingsRow(p.block(),"Audio output",Glyph.AIR,BLUE,this::output);p.show();
+    }
+    void transitions(){
+        Page p=new Page("Song transitions");
+        pageSwitch(p.block(),"Stop after each song","stopEach",false,()->{});
+        note(p.body,"With this off, playback follows the current queue, shuffle and repeat settings.");p.show();
+    }
+    void librarySettings(){
+        Page p=new Page("Library");LinearLayout b=p.block();
+        settingsRow(b,"Music folders",Glyph.SONG,ORANGE,this::folders);
+        settingsRow(b,"Folders in All Songs",Glyph.FOLDER,ORANGE,this::includeFolders);
+        settingsRow(p.block(),"Rescan music",Glyph.UPDATE,BLUE,()->{missing.clear();thumbs.evictAll();access();p.dialog.dismiss();settings.dismiss();});p.show();
+    }
+    void folders(){
+        Page p=new Page("Music folders");note(p.body,"Choose the folders available in your library.");
+        LinearLayout b=p.block();Set<String> hidden=new HashSet<>(prefs.getStringSet("hiddenFolders",Collections.emptySet()));
+        Set<String> available=new TreeSet<>();for(Track t:allTracks)available.add(t.folder);
+        for(String path:available){
+            TextView row=item(shortPath(path),Glyph.FOLDER,()->{});
+            Runnable draw=()->row.setCompoundDrawables(new Glyph(Glyph.FOLDER,ORANGE,dp(22)),null,hidden.contains(path)?null:new Glyph(Glyph.CHECK,PINK,dp(20)),null);
+            draw.run();row.setOnClickListener(v->{if(!hidden.remove(path))hidden.add(path);draw.run();});b.addView(row);
+        }
+        p.host.addView(button("Apply",17,()->{prefs.edit().putStringSet("hiddenFolders",hidden).apply();applyLibrary();p.dialog.dismiss();}));p.show();
+    }
+    void applyLibrary(){
+        Set<String> hidden=prefs.getStringSet("hiddenFolders",Collections.emptySet());
+        songs=new ArrayList<>();lookup.clear();totals.clear();
+        for(Track t:allTracks){
+            if(hidden.contains(t.folder))continue;
+            songs.add(t);lookup.put(Songs.key(t),t);
+            Integer n=totals.get(t.folder);totals.put(t.folder,n==null?1:n+1);
+        }
+        if(audio!=null)audio.restore(songs);
+        refresh();
+    }
+    List<Track> allTracks=Collections.emptyList();
+    void about(){
+        Page p=new Page("About Lunera");note(p.body,"Lunera Lite 1.0.0   ·   Build 5");
+        settingsRow(p.block(),"Last crash report",Glyph.LIST,GRAY,this::report);
+        settingsRow(p.block(),"Source code",Glyph.INFO,BLUE,()->launch(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/Grimmoir-Organization/Lunera-Lite"))));
+        note(p.body,"Offline music player   ·   GPL v3");p.show();
+    }
+    void notificationSettings(){
+        Page p=new Page("Notifications");
+        settingsRow(p.block(),"Playback notifications",Glyph.BELL,RED,()->{
+            Intent i=Build.VERSION.SDK_INT>=26?new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE",getPackageName()):new Intent("android.settings.APPLICATION_DETAILS_SETTINGS",android.net.Uri.parse("package:"+getPackageName()));
+            launch(i);
+        });note(p.body,"Android manages playback and lock screen notifications.");p.show();
+    }
+    void launch(Intent i){try{startActivity(i);}catch(RuntimeException e){toast("No compatible app available");}}
+    String span(long ms){return (ms/3600000)+" h  "+(ms/60000%60)+" min  "+(ms/1000%60)+" s";}
+    void usage(){
+        Page p=new Page("Listening & app usage");
+        note(p.block(),"Listening time\n"+span(audio==null?prefs.getLong("listenMs",0):audio.listened()));
+        note(p.block(),"App open\n"+span(prefs.getLong("openMs",0)+(opened==0?0:SystemClock.elapsedRealtime()-opened)));
+        note(p.block(),"Recently played tracks\n"+(prefs.getString("history","").isEmpty()?0:prefs.getString("history","").split(",").length));
+        note(p.body,"Time totals start with this build and are stored on this device.");p.show();
+    }
+    void backup(){
+        Page p=new Page("Backup & restore");
+        note(p.body,"Export playlists, saved queues, favourites and history for this music library. Restoring replaces these collections. Songs and images stay on the phone.");
+        LinearLayout b=p.block();
+        settingsRow(b,"Export backup",Glyph.SHARE,BLUE,()->document(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").putExtra(Intent.EXTRA_TITLE,"Lunera-Lite.json"),52));
+        settingsRow(b,"Restore backup",Glyph.UPDATE,ORANGE,()->document(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"),53));p.show();
+    }
+    void document(Intent i,int code){
+        try{startActivityForResult(i.addCategory(Intent.CATEGORY_OPENABLE),code);}
+        catch(RuntimeException e){toast("No document picker available");}
+    }
+    boolean collection(String k){return k.startsWith("list:")||k.startsWith("queue:")||k.equals("history")||k.equals("fav");}
+    void transfer(android.net.Uri uri,int code){
+        String key=lyricKey;
+        worker.execute(()->{
+            try{
+                if(code==52){
+                    org.json.JSONObject out=new org.json.JSONObject();out.put("format","LuneraLite-1");
+                    for(String k:prefs.getAll().keySet())if(collection(k))out.put(k,k.equals("fav")?android.text.TextUtils.join(",",prefs.getStringSet(k,Collections.emptySet())):prefs.getString(k,""));
+                    try(java.io.OutputStream os=getContentResolver().openOutputStream(uri,"wt")){os.write(out.toString().getBytes("UTF-8"));}
+                    runOnUiThread(()->toast("Backup saved"));return;
+                }
+                java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+                try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
+                    byte[] buf=new byte[4096];int n;
+                    while((n=in.read(buf))!=-1){if(out.size()+n>(code==54?65536:1048576))throw new java.io.IOException();out.write(buf,0,n);}
+                }
+                String value=out.toString("UTF-8");
+                if(code==54){
+                    if(key==null||value.indexOf(0)>=0||value.trim().isEmpty())throw new java.io.IOException();
+                    prefs.edit().putString(key,value).apply();
+                    runOnUiThread(()->{if(!isDestroyed()&&audio!=null&&audio.current()!=null&&key.equals("lyrics:"+audio.current().id))lyrics();});return;
+                }
+                org.json.JSONObject json=new org.json.JSONObject(value);
+                if(!"LuneraLite-1".equals(json.optString("format")))throw new java.io.IOException();
+                Map<String,String> data=new HashMap<>();
+                for(Iterator<String> it=json.keys();it.hasNext();){
+                    String k=it.next();if(!collection(k))continue;
+                    String ids=json.getString(k);
+                    if(k.length()>256||!ids.matches("[0-9,]*"))throw new java.io.IOException();
+                    data.put(k,ids);
+                }
+                runOnUiThread(()->{
+                    if(isDestroyed())return;
+                    confirm("Restore backup","Replace playlists, saved queues, history and favourites on this device?", "Restore",()->{
+                        SharedPreferences.Editor ed=prefs.edit();for(String k:prefs.getAll().keySet())if(collection(k))ed.remove(k);
+                        for(String k:data.keySet()){
+                            if(k.equals("fav")){Set<String> ids=new HashSet<>(Arrays.asList(data.get(k).split(",")));ids.remove("");ed.putStringSet(k,ids);}
+                            else ed.putString(k,data.get(k));
+                        }ed.apply();refresh();toast("Backup restored");
+                    });
+                });
+            }catch(Exception e){runOnUiThread(()->toast("Could not read or save this file"));}
+        });
+    }
+    SeekBar volume;
+    TextView timerText;
+    android.media.AudioManager sound(){return (android.media.AudioManager)getSystemService(AUDIO_SERVICE);}
+    int level(){return sound().getStreamVolume(android.media.AudioManager.STREAM_MUSIC);}
+    int limit(){return Math.max(1,sound().getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC));}
+    void volume(int value){
+        try{sound().setStreamVolume(android.media.AudioManager.STREAM_MUSIC,Math.max(0,Math.min(value,limit())),0);}
+        catch(SecurityException e){toast("Media volume is managed by Android");}
+        syncVolume();
+    }
+    void syncVolume(){if(volume!=null && !volume.isPressed()){volume.setMax(limit());volume.setProgress(level());}}
+    final android.database.ContentObserver volumeObserver=new android.database.ContentObserver(new Handler(Looper.getMainLooper())){
+        @Override public void onChange(boolean self){syncVolume();}
+    };
+    void volumeLine(LinearLayout l){
+        LinearLayout line=box(true);
+        line.addView(transport("Volume down",Glyph.QUIET,18,()->volume(level()-1)),dp(36),dp(40));
+        volume=slider(0,this::volume);volume.setContentDescription("Media volume");
+        volume.setProgressTintList(android.content.res.ColorStateList.valueOf(FG));
+        volume.setThumbTintList(android.content.res.ColorStateList.valueOf(FG));
+        fill(line,volume);syncVolume();
+        line.addView(transport("Volume up",Glyph.VOLUME,20,()->volume(level()+1)),dp(36),dp(40));l.addView(line);
+    }
+    TextView option(String name,int type,Runnable action){
+        TextView v=button(name,11,action);v.setTextColor(FG);v.setPadding(0,dp(4),0,dp(4));
+        v.setCompoundDrawablePadding(dp(5));v.setCompoundDrawables(null,new Glyph(type,FG,dp(22)),null,null);
+        v.setContentDescription(name);return v;
+    }
+    void updateOptions(){
+        if(timerText==null || audio==null)return;
+        long remaining=audio.timerUntil-SystemClock.elapsedRealtime();
+        timerText.setText(audio.afterTrack?"End of song":remaining>0?time((int)remaining):"Sleep timer");
+        String r=new String[]{"Repeat off","Repeat all","Repeat one"}[audio.repeat];repeat.setText(r);
+        repeat.setContentDescription(r);
+        repeat.setCompoundDrawables(null,new Glyph(audio.repeat==2?Glyph.ONE:Glyph.REPEAT,audio.repeat==0?FG:PINK,dp(22)),null,null);
+    }
+    void soundControls(LinearLayout l){
+        if(prefs.getBoolean("volumeBar",true))volumeLine(l);
+        LinearLayout actions=box(true);
+        timerText=option("Sleep timer",Glyph.MOON,this::timer);fill(actions,timerText);
+        fill(actions,option("Details",Glyph.INFO,()->details(audio.current())));
+        repeat=option("Repeat off",Glyph.REPEAT,()->{audio.repeat=(audio.repeat+1)%3;updateOptions();});
+        fill(actions,repeat);fill(actions,option("Equalizer",Glyph.EQ,this::equalizer));
+        if(prefs.getBoolean("showOptions",true))l.addView(actions);
+        LinearLayout footer=box(true);
+        fill(footer,transport("Lyrics",Glyph.QUOTE,22,this::lyrics));
+        fill(footer,transport("Audio output",Glyph.AIR,23,this::output));
+        fill(footer,transport("Queue",Glyph.LIST,22,this::queue));l.addView(footer);
+        updateOptions();
+    }
+    void output(){
+        LinearLayout b=box(false);Dialog d=sheet("Audio output",b);
+        android.media.AudioManager m=sound();
+        String route=m.isBluetoothA2dpOn()?"Bluetooth audio":m.isWiredHeadsetOn()?"Wired headphones":"Phone speaker";
+        note(b,route+"   ·   "+level()+" / "+limit());
+        b.addView(item("Bluetooth settings",Glyph.AIR,()->{d.dismiss();launch(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));}));
+        b.addView(item("Sound settings",Glyph.VOLUME,()->{d.dismiss();launch(new Intent(android.provider.Settings.ACTION_SOUND_SETTINGS));}));d.show();
+    }
+    void tempo(){
+        if(audio==null)return;
+        LinearLayout b=box(false);Dialog d=sheet("Play speed & pitch",b);
+        int[] values={Math.round(100*prefs.getFloat("speed",1)),Math.round(100*prefs.getFloat("pitch",1))};
+        SeekBar[] sliders=new SeekBar[2];
+        for(int i=0;i<2;i++){
+            int n=i;String name=i==0?"Speed":"Pitch";
+            TextView title=label("",16,FG);b.addView(title);
+            Runnable render=()->title.setText(String.format(Locale.ROOT,"%s     %.2f×",name,values[n]/100f));
+            SeekBar s=slider(0,x->{values[n]=x+50;render.run();});
+            sliders[i]=s;s.setContentDescription(name);s.setMax(150);s.setProgress(values[i]-50);
+            b.addView(s,-1,dp(42));render.run();
+        }
+        LinearLayout buttons=box(true);fill(buttons,button("Reset",16,()->{
+            for(int i=0;i<2;i++){values[i]=100;sliders[i].setProgress(50);((TextView)b.getChildAt(i*2)).setText((i==0?"Speed":"Pitch")+"     1.00×");}
+        }));
+        fill(buttons,button("Apply",16,()->{if(audio!=null)audio.tempo(values[0]/100f,values[1]/100f);d.dismiss();}));
+        b.addView(buttons);d.show();
+    }
+    void equalizer(){
+        if(audio==null||!audio.ready){toast("Play a song first");return;}
+        if(!audio.attachEq()){
+            LinearLayout body=box(false);Dialog d=sheet("Equalizer",body);
+            note(body,"This audio driver has no adjustable bands. You can check the Android sound panel.");
+            body.addView(item("Sound settings",Glyph.VOLUME,()->{d.dismiss();launch(new Intent(android.provider.Settings.ACTION_SOUND_SETTINGS));}));d.show();return;
+        }
+        android.media.audiofx.Equalizer eq=audio.eq;
+        LinearLayout b=box(false);Dialog d=sheet("Equalizer",b);
+        try{
+            pageSwitch(b,"Equalizer","eq",false,()->{
+                try{eq.setEnabled(prefs.getBoolean("eq",false));}catch(RuntimeException e){d.dismiss();toast("Reopen for the current track");}
+            });
+            short[] range=eq.getBandLevelRange();
+            for(short i=0;i<eq.getNumberOfBands();i++){
+                short band=i;int hz=eq.getCenterFreq(i)/1000;
+                TextView label=label("",14,FG);b.addView(label);
+                Pick draw=level->label.setText(String.format(Locale.ROOT,"%d Hz      %+.1f dB",hz,level/100f));
+                int initial=eq.getBandLevel(i);draw.accept(initial);
+                SeekBar s=slider(0,v->{
+                    int value=v+range[0];
+                    try{
+                        eq.setBandLevel(band,(short)value);draw.accept(value);
+                        prefs.edit().putInt("band"+band,value).apply();
+                    }catch(RuntimeException e){d.dismiss();toast("Reopen for the current track");}
+                });
+                s.setMax(range[1]-range[0]);s.setProgress(initial-range[0]);s.setContentDescription(hz+" Hz");b.addView(s,-1,dp(36));
+            }
+            b.addView(button("Reset",16,()->{
+                try{for(short i=0;i<eq.getNumberOfBands();i++){eq.setBandLevel(i,(short)0);prefs.edit().remove("band"+i).apply();}}
+                catch(RuntimeException e){toast("The playback session changed");}d.dismiss();
+            }));d.show();
+        }catch(RuntimeException e){toast("Equalizer unavailable for this track");}
+    }
+    String lyricKey;
+    void lyrics(){
+        if(audio==null||audio.current()==null)return;
+        Track track=audio.current();lyricKey="lyrics:"+track.id;
+        LinearLayout b=box(false);Dialog d=sheet("Lyrics",b);
+        String value=prefs.getString(lyricKey,"");
+        note(b,value.isEmpty()?"Choose local lyrics for "+track.title:value);
+        b.addView(item("Import LRC or TXT",Glyph.QUOTE,()->{
+            d.dismiss();document(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"),54);
+        }));
+        if(!value.isEmpty())b.addView(button("Remove lyrics",16,()->{prefs.edit().remove(lyricKey).apply();d.dismiss();}));
+        d.show();
+    }
+    void backgroundOptions(){
         LinearLayout body=box(false);Dialog d=sheet("Appearance",body);
         body.addView(item("Custom image background",Glyph.IMAGE,()->{
             d.dismiss();
@@ -699,13 +1202,14 @@ public final class Library extends Activity {
                 frame=new Backdrop.Crop(null,null);wallpaper.crop=frame;wallpaper.invalidate();
             }));
         }
-        body.addView(item(light?"Use dark theme":"Use light theme",Glyph.GEAR,()->{
-            prefs.edit().putBoolean("light",!light).apply();d.dismiss();settings.dismiss();recreate();
-        }));
         d.show();
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==56&&result==RESULT_OK){removed(deletingId);return;}
+        if(request>=52&&request<=54&&result==RESULT_OK&&data!=null&&data.getData()!=null){
+            transfer(data.getData(),request);return;
+        }
         if(request!=47||result!=RESULT_OK||data==null||data.getData()==null)return;
         android.net.Uri uri=data.getData();
         if(!"content".equals(uri.getScheme())&&!"file".equals(uri.getScheme())){toast("Choose a local image");return;}
@@ -730,7 +1234,7 @@ public final class Library extends Activity {
         LinearLayout row=box(true);row.addView(label(name,14,FG),dp(82),dp(44));fill(row,slider(value,action));panel.addView(row);
     }
     void editImage(Backdrop.Crop crop,boolean fresh){
-        Dialog d=new Dialog(this,android.R.style.Theme_Material_NoActionBar);colors(d.getWindow());
+        Dialog d=new Dialog(this,android.R.style.Theme_Material_NoActionBar);dialogs.add(d);colors(d.getWindow());
         FrameLayout preview=new FrameLayout(this);preview.setFitsSystemWindows(true);
         Backdrop pic=new Backdrop(this,crop,light);pic.editable=true;preview.addView(pic);
         LinearLayout controls=box(false);controls.setBackground(shape(CARD,24));controls.setPadding(dp(12),dp(10),dp(12),dp(10));
@@ -763,14 +1267,17 @@ public final class Library extends Activity {
         if(bar==null)return;
         bar.removeCallbacks(pulse);
         if(!resumed || full==null || !full.isShowing() || audio==null)return;
-        int length=audio.duration(),pos=audio.position();
+        syncVolume();updateOptions();int length=audio.duration(),pos=audio.position();
         if(!bar.isPressed()){bar.setMax(length);bar.setProgress(pos);}
         if(!bar.isPressed())elapsed.setText(time(pos));end.setText(time(length));
         if(audio.playing)bar.postDelayed(pulse,1500);
     }
-    @Override protected void onResume(){super.onResume();resumed=true;if(needsRefresh){needsRefresh=false;refresh();}else updatePlayer();}
-    @Override protected void onPause(){resumed=false;if(bar!=null)bar.removeCallbacks(pulse);if(audio!=null)audio.save();super.onPause();}
+    @Override protected void onResume(){super.onResume();opened=SystemClock.elapsedRealtime();resumed=true;if(needsRefresh){needsRefresh=false;refresh();}else updatePlayer();}
+    @Override protected void onPause(){
+        if(opened!=0){prefs.edit().putLong("openMs",prefs.getLong("openMs",0)+SystemClock.elapsedRealtime()-opened).apply();opened=0;}
+        resumed=false;if(bar!=null)bar.removeCallbacks(pulse);if(audio!=null)audio.save();super.onPause();}
     @Override protected void onDestroy(){
+        for(Dialog d:new ArrayList<>(dialogs))d.dismiss();
         if(full!=null)full.dismiss();
         if(audio!=null && audio.changed==listener)audio.changed=null;
         if(bound)unbindService(connection);
