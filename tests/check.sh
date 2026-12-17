@@ -8,7 +8,9 @@ target="system-images;android-$API;default;$ABI"
 if [ "$API" = 30 ];then target="system-images;android-30;google_apis;x86_64";fi
 sdkmanager "platform-tools" "$target" "emulator" > /tmp/sdk.log || { tail -c 1300 /tmp/sdk.log; exit 1; }
 echo no | avdmanager create avd --name lite --package "$target"
-emulator -avd lite -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > /tmp/emulator.log 2>&1 &
+sed -i -E "/^hw.lcd.(height|width|density) *=/d" "$ANDROID_AVD_HOME/lite.avd/config.ini"
+printf "\nhw.lcd.width=1080\nhw.lcd.height=1920\nhw.lcd.density=480\n" >> "$ANDROID_AVD_HOME/lite.avd/config.ini"
+emulator -avd lite -skin 1080x1920 -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > /tmp/emulator.log 2>&1 &
 trap 'tail -6 /tmp/emulator.log; timeout 10 adb logcat -d -b crash |head -90; timeout 10 adb logcat -d |grep -E "AndroidRuntime|FATAL|CrashHandler|NoSuchMethod|NoClassDefFound|VerifyError|linker:|UnsatisfiedLink" | tail -70' EXIT
 python3 - <<'PY'
 import wave
@@ -22,8 +24,8 @@ for x in {1..100}; do
   sleep 2
 done
 adb shell input keyevent 82
-adb shell wm size 720x1280
-adb shell wm density 320
+adb shell wm size
+adb shell wm density
 adb shell settings put system font_scale 1.0
 if [ -f old.apk ];then adb install -g old.apk;fi
 adb install -r -g app.apk
@@ -73,7 +75,7 @@ tap 'Check(.wav)?'
 sleep 4
 shot mini
 adb shell dumpsys media_session|grep 'PlaybackState'
-adb shell input tap 180 1030
+adb shell input tap 270 1545
 sleep 3
 shot player
 adb shell dumpsys window |grep mCurrentFocus || true
