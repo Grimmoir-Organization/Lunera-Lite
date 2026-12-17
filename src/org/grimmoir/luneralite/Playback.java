@@ -37,6 +37,9 @@ public final class Playback extends Service {
         prefs=getSharedPreferences("library",0);
         audio=(AudioManager)getSystemService(AUDIO_SERVICE);
         session=new MediaSession(this,"Lunera Lite");
+        if(Build.VERSION.SDK_INT<26) {
+            session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
+        }
         session.setCallback(new MediaSession.Callback() {
             public void onPlay(){play();}
             public void onPause(){pause(false);}

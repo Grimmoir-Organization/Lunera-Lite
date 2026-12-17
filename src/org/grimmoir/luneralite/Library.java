@@ -385,7 +385,7 @@ public final class Library extends Activity {
         int length=audio.duration(),pos=audio.position();
         if(!bar.isPressed()){bar.setMax(length);bar.setProgress(pos);}
         elapsed.setText(time(pos)+"     /     "+time(length));
-        if(audio.playing)bar.postDelayed(pulse,1000);
+        if(audio.playing)bar.postDelayed(pulse,1500);
     }
     void openPlayer(){
         if(audio==null || audio.current()==null || (full!=null&&full.isShowing()))return;

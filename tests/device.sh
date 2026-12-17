@@ -2,13 +2,13 @@
 set -euo pipefail
 pkg=org.grimmoir.luneralite
 cp Lunera-Lite-1.0.1.apk /tmp/lite.apk
-echo "ea9d048eaabe7b0d5629e52c39343c7ee186fd37fe46aea157fd114a3bde5e1a  /tmp/lite.apk" | sha256sum -c -
+echo "b74aca524b4b31f7d923b9ab9bdef949c5c10c3976b110cb5381c6b7eef88847  /tmp/lite.apk" | sha256sum -c -
 curl -fsSL https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.0.0-rebuild.1/Lunera-Lite-1.0.0.apk -o /tmp/old.apk
 python3 - <<'PY'
 import wave
 with wave.open('/tmp/Check.wav','wb') as f:
     f.setparams((1,2,16000,0,'NONE','NONE'))
-    f.writeframes(bytes(32000*120))
+    f.writeframes(bytes(32000*240))
 PY
 timeout 180 adb wait-for-device
 for x in {1..100}; do
@@ -45,7 +45,7 @@ PY
 )
   echo "Tap $1 $x $y"
   adb shell input tap "$x" "$y"
-  sleep 1
+  sleep 0.6
   adb shell dumpsys window windows | grep mCurrentFocus | grep luneralite
 }
 back(){ adb shell input keyevent 4; sleep 1; }
@@ -69,7 +69,7 @@ tap "Play or pause"
 tap "Open player"
 tap Play
 sleep 1
-adb shell input keyevent 127
+tap Pause
 sleep 1
 tap Play
 adb shell input keyevent 127
