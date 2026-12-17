@@ -15,14 +15,16 @@ The Java sources compiled, D8 generated DEX 035, and queue tests passed includin
 Signed test APK SHA-256
 
 ```
-99200fcc568cd0d5bd616171cf461f638c464221a6af6a0818064374ebb77ae9
+8cd6574789ed69cee6de1fc63000f2ed6f92b543308adae08f69d91bbef77b35
 ```
 
 Build Tools verified ZIP alignment and v1 signing for API 23, plus v2 and v3 for newer Android versions.
 
 ## Android 6 emulator
 
-Build 4 covers the redesigned library, artwork, focus, player controls, settings and local image editor. [Signed build 4 test](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/49981962124) exercises an upgrade from build 3, a generated WAV track, both player surfaces, background state, and the Android document picker. The image fixture is an emulator screenshot. A separate run from main builds the source with a temporary test key.
+[Signed build 5 upgrade test](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50001573335) installs the build 4 release and upgrades in place. Coverage includes the library song menu, favourites, Focus, Now Playing, speed and pitch dialog, volume controls, equalizer entry, Details, repeat, queue and saved queues, playback state after Home, Settings and the local image picker. The fixture is a generated WAV. Audio output quality, individual effect bands, ringtone changes, deleting and moving files, and backup recovery require separate checks.
+
+The first development run caught a queue bounds error when adding the Saved queues shortcut. The regression test opens that shortcut and returns to the queue.
 
 The GitHub Actions workflow boots a stock x86 API 23 emulator and uses a generated WAV file. Run it from the Actions tab for a fresh source build with a temporary CI test key. The release signing key stays outside the repository.
 
@@ -36,4 +38,4 @@ The GitHub Actions workflow boots a stock x86 API 23 emulator and uses a generat
 4. Repeat with a large library. Record cold start using adb shell am start -W -n org.grimmoir.luneralite/.Library and PSS using adb shell dumpsys meminfo org.grimmoir.luneralite. Compare idle, playback and post-pause usage.
 5. Compare identical playlists, volume, time and battery conditions using Android batterystats. Inspect wake locks after stopping. Repeat on Android 8 and Android 13 or later for notification and permission paths.
 
-No release approval or on-device performance result is implied. Lyrics, backup/restore, automatic updates, advanced effects and full UI parity are outside this test build.
+No release approval or on-device performance result is implied. Lite uses static panels, a browser link for releases, local tag overrides, text lyrics and full-track ringtones. Audio effects depend on the device.

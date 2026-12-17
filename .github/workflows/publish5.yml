@@ -1,0 +1,33 @@
+name: Publish signed 1.0.0 test APK
+on:
+  push:
+    branches: [marshmallow-check]
+    paths: ['.github/workflows/publish5.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'Grimmoir-Organization/Lunera-Lite'
+    runs-on: ubuntu-latest
+    env:
+      GH_REPO: Grimmoir-Organization/Lunera-Lite
+      GH_TOKEN: ${{ github.token }}
+      APK: Lunera-Lite-1.0.0.apk
+      SOURCE: 313345e4bc45676baca61d117f7f1895857097bc
+      TAG: v1.0.0-build.5
+    steps:
+      - shell: bash
+        run: |
+          set -euo pipefail
+          api="repos/$GH_REPO"
+          test "$(gh api "$api/git/ref/heads/main" --jq .object.sha)" = "$SOURCE"
+          gh api "$api/contents/$APK?ref=$GITHUB_SHA" --jq .content | base64 -d > "$APK"
+          echo "8cd6574789ed69cee6de1fc63000f2ed6f92b543308adae08f69d91bbef77b35  $APK" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          gh release create "$TAG" "$APK" SHA256SUMS.txt --target "$SOURCE" --prerelease --title "Lunera Lite 1.0.0" --notes "Android 6+ preview. Install over the previous 1.0.0 build. Restores grouped Settings and search, separate library and player menus, media volume, speed and pitch, and player shortcuts. Focus and custom backgrounds remain. Static surfaces, app-local tag edits and full-track ringtones. Equalizer availability varies by audio driver. Tested on an Android 6 emulator. Lenovo K3 Note checks are pending."
+          mkdir check
+          gh release download "$TAG" -p "$APK" -D check
+          (cd check && sha256sum -c ../SHA256SUMS.txt)
+          test "$(gh api "$api/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
+          test "$(gh api "$api/releases/485874021" --jq .tag_name)" = "v1.0.0-build.4"
+          gh api --method DELETE "$api/releases/485874021"

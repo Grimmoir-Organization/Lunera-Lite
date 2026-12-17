@@ -1,10 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 pkg=org.grimmoir.luneralite
-cp Lunera-Lite-1.0.0.apk /tmp/lite.apk
-echo "8cd6574789ed69cee6de1fc63000f2ed6f92b543308adae08f69d91bbef77b35  /tmp/lite.apk" | sha256sum -c -
-curl -fsSL https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.0.0-build.4/Lunera-Lite-1.0.0.apk -o /tmp/old.apk
-echo "99200fcc568cd0d5bd616171cf461f638c464221a6af6a0818064374ebb77ae9  /tmp/old.apk" | sha256sum -c -
+bash build.sh
+keytool -genkeypair -keystore /tmp/test.p12 -alias test -storepass android -keyalg RSA -validity 2 -dname CN=Test
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:android --out /tmp/lite.apk build/unsigned.apk
 python3 - <<'PY'
 import wave
 with wave.open('/tmp/Check.wav','wb') as f:
@@ -20,8 +19,7 @@ adb shell getprop ro.build.version.sdk
 adb shell input keyevent 82
 adb shell wm size 720x1280
 adb shell wm density 320
-adb install -g /tmp/old.apk
-adb install -r /tmp/lite.apk
+adb install -g /tmp/lite.apk
 adb push /tmp/Check.wav /sdcard/Music/Check.wav
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Music/Check.wav
 sleep 3
@@ -51,11 +49,8 @@ PY
   adb shell dumpsys window windows | grep mCurrentFocus
 }
 back(){ adb shell input keyevent 4; sleep 1; }
-shot(){ echo "SNAP-$1"; adb exec-out screencap -p | base64 -w 3000; echo "END-$1"; }
 tap Settings
-shot settings
 tap Appearance
-shot appearance
 tap "Themes & colors"
 tap Light
 sleep 1
@@ -67,7 +62,6 @@ tap Favourites
 tap History
 tap Songs
 tap "Song options"
-shot librarymenu
 tap "Add favourite"
 tap Playlists
 tap Favourites
@@ -76,11 +70,8 @@ tap "Play or pause"
 tap Songs
 tap "Focus playing song"
 tap "Open player"
-shot player
 tap "Player options"
-shot playermenu
 tap "Play speed & pitch"
-shot pitch
 tap Apply
 tap "Volume down"
 tap "Volume up"
@@ -107,7 +98,6 @@ adb shell dumpsys media_session | grep -E 'PlaybackState.*state=3'
 adb shell am start -W -n "$pkg/.Library"
 tap Settings
 tap "Player & audio"
-shot audio
 tap "Stop playback"
 tap Find
 sleep 2
