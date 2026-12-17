@@ -1,9 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 pkg=org.grimmoir.luneralite
-bash build.sh
-keytool -genkeypair -keystore /tmp/test.p12 -alias test -storepass android -keyalg RSA -validity 2 -dname CN=Test
-"$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:android --out /tmp/lite.apk build/unsigned.apk
+cp Lunera-Lite-1.0.0.apk /tmp/lite.apk
+echo "d7bb82030c1e0832972dcc80fa1feb2611cb98f39644cb767eb252564441590b  /tmp/lite.apk" | sha256sum -c -
+curl -fsSL https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.0.0-build.5/Lunera-Lite-1.0.0.apk -o /tmp/old.apk
+echo "8cd6574789ed69cee6de1fc63000f2ed6f92b543308adae08f69d91bbef77b35  /tmp/old.apk" | sha256sum -c -
+shot(){ echo "SNAP-$1"; adb exec-out screencap -p | base64 -w 3000; echo "END-$1"; }
 python3 - <<'PY'
 import wave
 with wave.open('/tmp/Check.wav','wb') as f:
@@ -19,7 +21,8 @@ adb shell getprop ro.build.version.sdk
 adb shell input keyevent 82
 adb shell wm size 720x1280
 adb shell wm density 320
-adb install -g /tmp/lite.apk
+adb install -g /tmp/old.apk
+adb install -r /tmp/lite.apk
 adb push /tmp/Check.wav /sdcard/Music/Check.wav
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Music/Check.wav
 sleep 3
@@ -50,12 +53,18 @@ PY
 }
 back(){ adb shell input keyevent 4; sleep 1; }
 tap Settings
+shot settings
 tap Appearance
 tap "Themes & colors"
 tap Light
 sleep 1
 tap Folders
 tap Music
+tap "Edit banner"
+tap Teal
+shot collection
+tap "Edit banner"
+tap "Restore automatic banner"
 back
 tap Playlists
 tap Favourites
@@ -69,8 +78,11 @@ tap Check
 tap "Play or pause"
 tap Songs
 tap "Focus playing song"
+shot library
 tap "Open player"
+shot player
 tap "Player options"
+shot menu
 tap "Play speed & pitch"
 tap Apply
 tap "Volume down"
@@ -86,7 +98,12 @@ tap Pause
 tap Next
 adb shell input keyevent 127
 sleep 1
+tap Lyrics
+back
+tap "Audio output"
+back
 tap Queue
+shot queue
 tap "Saved queues"
 tap Queue
 back
@@ -100,7 +117,10 @@ tap Settings
 tap "Player & audio"
 tap "Stop playback"
 tap Find
-sleep 2
+sleep 1
+adb shell input text Check
+tap "Next match"
+shot find
 tap Cancel
 adb shell am force-stop "$pkg"
 adb shell am start -W -n "$pkg/.Library"
