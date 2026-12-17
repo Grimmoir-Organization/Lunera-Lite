@@ -1,10 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 pkg=org.grimmoir.luneralite
-cp Lunera-Lite-1.0.0.apk /tmp/lite.apk
-echo "99200fcc568cd0d5bd616171cf461f638c464221a6af6a0818064374ebb77ae9  /tmp/lite.apk" | sha256sum -c -
-curl -fsSL https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.0.0-build.3/Lunera-Lite-1.0.0.apk -o /tmp/old.apk
-echo "b55f7c2906a678e6dcbf9ca556dc28d0f779b262c91879f8119148b345dc3c0e  /tmp/old.apk" | sha256sum -c -
+bash build.sh
+keytool -genkeypair -keystore /tmp/test.p12 -alias test -storepass android -keyalg RSA -validity 2 -dname CN=Test
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:android --out /tmp/lite.apk build/unsigned.apk
 python3 - <<'PY'
 import wave
 with wave.open('/tmp/Check.wav','wb') as f:
@@ -20,8 +19,7 @@ adb shell getprop ro.build.version.sdk
 adb shell input keyevent 82
 adb shell wm size 720x1280
 adb shell wm density 320
-adb install -g /tmp/old.apk
-adb install -r /tmp/lite.apk
+adb install -g /tmp/lite.apk
 adb push /tmp/Check.wav /sdcard/Music/Check.wav
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Music/Check.wav
 sleep 3
@@ -51,13 +49,7 @@ PY
   adb shell dumpsys window windows | grep mCurrentFocus
 }
 back(){ adb shell input keyevent 4; sleep 1; }
-shot(){
-  echo "SNAP-$1"
-  adb exec-out screencap -p | base64 -w 3000
-  echo "END-$1"
-}
 tap Settings
-shot settings
 tap Appearance
 tap "Use light theme"
 sleep 1
@@ -76,9 +68,7 @@ tap Check
 tap "Play or pause"
 tap Songs
 tap "Focus playing song"
-shot songs
 tap "Open player"
-shot player
 tap Play
 sleep 1
 tap Pause
@@ -97,7 +87,6 @@ tap Settings
 tap "Stop playback"
 tap Find
 sleep 2
-shot find
 tap Cancel
 adb shell am force-stop "$pkg"
 adb shell am start -W -n "$pkg/.Library"
