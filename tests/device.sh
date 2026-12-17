@@ -48,8 +48,16 @@ PY
   adb shell dumpsys window windows | grep mCurrentFocus | grep luneralite
 }
 back(){ adb shell input keyevent 4; sleep 1; }
-tap More
-tap "Last crash report"
+shot(){
+  echo "SNAP-$1"
+  adb exec-out screencap -p | base64 -w 3000
+  echo "END-$1"
+}
+tap Settings
+shot settings
+tap Appearance
+tap "Use light theme"
+sleep 1
 tap Find
 tap Cancel
 tap Folders
@@ -61,18 +69,18 @@ tap History
 tap Songs
 tap "Song options"
 tap "Add favourite"
+tap Playlists
 tap Favourites
 tap Check
-adb shell dumpsys media_session | grep -E 'PlaybackState|luneralite'
 tap "Play or pause"
+tap Songs
+tap "Focus playing song"
+shot songs
 tap "Open player"
+shot player
 tap Play
 sleep 1
 tap Pause
-sleep 1
-tap Play
-adb shell input keyevent 127
-sleep 1
 tap Next
 adb shell input keyevent 127
 sleep 1
@@ -84,7 +92,7 @@ adb shell input keyevent 3
 sleep 3
 adb shell dumpsys media_session | grep -E 'PlaybackState.*state=3'
 adb shell am start -W -n "$pkg/.Library"
-tap More
+tap Settings
 tap "Stop playback"
 adb logcat -d -b crash
 if adb logcat -d -b crash | grep -q "FATAL EXCEPTION"; then exit 1; fi
