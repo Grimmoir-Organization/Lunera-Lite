@@ -76,5 +76,5 @@ adb shell dumpsys media_session|grep 'PlaybackState'
 adb shell input tap 180 1030
 sleep 3
 shot player
-adb shell dumpsys window windows|grep mCurrentFocus
+adb shell dumpsys window |grep mCurrentFocus || true
 if adb logcat -d -b crash|grep -q FATAL;then exit 1;fi
