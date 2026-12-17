@@ -56,6 +56,10 @@ tap Light
 sleep 1
 tap Folders
 tap Music
+tap "Edit banner"
+tap Teal
+tap "Edit banner"
+tap "Restore automatic banner"
 back
 tap Playlists
 tap Favourites
@@ -86,6 +90,10 @@ tap Pause
 tap Next
 adb shell input keyevent 127
 sleep 1
+tap Lyrics
+back
+tap "Audio output"
+back
 tap Queue
 tap "Saved queues"
 tap Queue
@@ -98,13 +106,22 @@ adb shell dumpsys media_session | grep -E 'PlaybackState.*state=3'
 adb shell am start -W -n "$pkg/.Library"
 tap Settings
 tap "Player & audio"
+tap "Playback controls"
+tap "Keep screen on"
+tap "Keep screen on"
+back
 tap "Stop playback"
 tap Find
-sleep 2
+sleep 1
+adb shell input text Check
+tap "Next match"
 tap Cancel
 adb shell am force-stop "$pkg"
 adb shell am start -W -n "$pkg/.Library"
 sleep 2
+tap "Open player"
+tap "Repeat all"
+back
 # Use an emulator screenshot as a local picker fixture.
 adb shell screencap -p /sdcard/Pictures/LiteFixture.png
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/LiteFixture.png
@@ -113,6 +130,7 @@ tap Settings
 tap Appearance
 tap "Custom image background"
 tap "Custom image background"
+pick_fixture(){
 sleep 2
 adb shell uiautomator dump /sdcard/view.xml
 adb exec-out cat /sdcard/view.xml > /tmp/picker.xml
@@ -129,6 +147,8 @@ PY
 )
 adb shell input tap "$x" "$y"
 sleep 2
+}
+pick_fixture
 tap Rotate
 tap Apply
 sleep 1
@@ -144,4 +164,24 @@ tap Appearance
 tap "Custom image background"
 tap "Reset background"
 adb logcat -d -b crash
+if adb logcat -d -b crash | grep -q "FATAL EXCEPTION"; then exit 1; fi
+tap Folders
+tap Music
+tap "Edit banner"
+tap "Choose photo"
+pick_fixture
+tap "Edit banner"
+adb shell uiautomator dump /sdcard/view.xml
+adb exec-out cat /sdcard/view.xml > /tmp/banner.xml
+grep -q "Change photo" /tmp/banner.xml
+tap "Restore automatic banner"
+back
+tap Songs
+tap Settings
+tap Appearance
+tap "Themes & colors"
+tap Dark
+sleep 2
+tap "Open player"
+back
 if adb logcat -d -b crash | grep -q "FATAL EXCEPTION"; then exit 1; fi

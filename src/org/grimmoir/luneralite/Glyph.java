@@ -91,11 +91,20 @@ class Glyph extends Drawable {
             case FIND:c.drawCircle(10,10,7,p);line(c,15,15,21,21);break;
             case MORE:p.setStyle(Paint.Style.FILL);for(int i=5;i<20;i+=7)c.drawCircle(i,12,1.8f,p);break;
             case BACK:line(c,4,12,20,12);line(c,4,12,11,5);line(c,4,12,11,19);break;
-            case PAUSE:p.setStrokeWidth(4);line(c,8,5,8,19);line(c,16,5,16,19);break;
+            case PAUSE:p.setStyle(Paint.Style.FILL);c.drawRoundRect(5,3,10,21,1.5f,1.5f,p);c.drawRoundRect(14,3,19,21,1.5f,1.5f,p);break;
             case PREV:c.scale(-1,1,12,12);
             default:
-                if(kind!=PLAY)line(c,20,5,20,19);
-                path.moveTo(6,4);path.lineTo(18,12);path.lineTo(6,20);path.close();
+                if(kind!=PLAY){
+                    p.setStyle(Paint.Style.FILL);c.drawRoundRect(19,5,21,19,1,1,p);
+                    for(int i=0;i<2;i++){
+                        float x=2+i*8;path.moveTo(x,5.8f);path.quadTo(x,4,x+1.5f,5.2f);
+                        path.lineTo(x+9,11.2f);path.quadTo(x+10,12,x+9,12.8f);
+                        path.lineTo(x+1.5f,18.8f);path.quadTo(x,20,x,18.2f);path.close();
+                    }
+                    c.drawPath(path,p);break;
+                }
+                p.setPathEffect(new CornerPathEffect(1.7f));
+                path.moveTo(5,2);path.lineTo(21,12);path.lineTo(5,22);path.close();
                 p.setStyle(Paint.Style.FILL);c.drawPath(path,p);
         }
         c.restoreToCount(save);

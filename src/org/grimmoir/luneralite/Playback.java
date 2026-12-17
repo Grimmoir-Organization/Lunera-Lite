@@ -35,7 +35,12 @@ public final class Playback extends Service {
     @Override public void onCreate() {
         super.onCreate();
         prefs=getSharedPreferences("library",0);
+        if(prefs.getBoolean("rememberModes",true)){
+            shuffle=prefs.getBoolean("lastShuffle",false);
+            repeat=prefs.getInt("lastRepeat",0);
+        }
         audio=(AudioManager)getSystemService(AUDIO_SERVICE);
+        getContentResolver().registerContentObserver(android.provider.Settings.System.CONTENT_URI,true,muteWatcher);
         session=new MediaSession(this,"Lunera Lite");
         if(Build.VERSION.SDK_INT<26) {
             session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
@@ -78,15 +83,52 @@ public final class Playback extends Service {
         catch(IllegalStateException e){fail("Track unavailable. Choose another song.");}
     }
     void update(){if(changed!=null) changed.run();}
+    final android.database.ContentObserver muteWatcher=new android.database.ContentObserver(clock){
+        @Override public void onChange(boolean self){
+            if(playing&&prefs.getBoolean("pauseMuted",false)&&audio.getStreamVolume(AudioManager.STREAM_MUSIC)==0)pause(false);
+        }
+    };
+    void saveModes(){
+        SharedPreferences.Editor e=prefs.edit();
+        if(prefs.getBoolean("rememberModes",true))e.putBoolean("lastShuffle",shuffle).putInt("lastRepeat",repeat);
+        else e.remove("lastShuffle").remove("lastRepeat");
+        e.apply();
+    }
+    void saveQueue(){
+        SharedPreferences.Editor e=prefs.edit();
+        if(!prefs.getBoolean("rememberQueue",true)||queue.isEmpty())e.remove("lastQueue");
+        else{
+            StringBuilder ids=new StringBuilder();
+            for(Track t:queue){if(ids.length()>0)ids.append(',');ids.append(t.id);}
+            e.putString("lastQueue",ids.toString()).putInt("lastIndex",index);
+        }
+        e.apply();
+    }
     void select(List<Track> tracks,int at) {
         if(at<0 || at>=tracks.size())return;
         queue=new ArrayList<>(tracks);
-        index=at;
+        index=at;saveQueue();saveModes();
         load(0);
     }
     void restore(List<Track> songs) {
-        if(current()!=null) return;
+        if(current()!=null||songs.isEmpty()||!prefs.getBoolean("rememberQueue",true))return;
         long id=prefs.getLong("last",-1);
+        String saved=prefs.getString("lastQueue","");
+        if(!saved.isEmpty()){
+            Map<String,Track> byId=new HashMap<>();
+            for(Track t:songs)byId.put(Songs.key(t),t);
+            List<Track> restored=new ArrayList<>();
+            int cursor=prefs.getInt("lastIndex",-1),found=-1,at=0;
+            for(String key:saved.split(",")){
+                Track t=byId.get(key);
+                if(t!=null){
+                    if(t.id==id&&(found<0||at==cursor))found=restored.size();
+                    restored.add(t);
+                }
+                at++;
+            }
+            if(found>=0){queue=restored;index=found;update();return;}
+        }
         for(int i=0;i<songs.size();i++) if(songs.get(i).id==id) {
             queue=songs;index=i;update();break;
         }
@@ -158,7 +200,7 @@ public final class Playback extends Service {
         stopAudio();
     }
     void save() {
-        if(ready) prefs.edit().putLong("last",current().id).putInt("position",position()).apply();
+        if(ready) prefs.edit().putLong("last",current().id).putInt("lastIndex",index).putInt("position",position()).apply();
     }
     void pause(boolean transientLoss) {
         resumeOnGain=transientLoss&&playing;
@@ -273,6 +315,6 @@ public final class Playback extends Service {
         }
     }
     @Override public void onDestroy(){
-        save();clearAudio();unregisterReceiver(unplug);session.release();super.onDestroy();
+        getContentResolver().unregisterContentObserver(muteWatcher);save();clearAudio();unregisterReceiver(unplug);session.release();super.onDestroy();
     }
 }

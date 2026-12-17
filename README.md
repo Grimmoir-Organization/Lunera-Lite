@@ -17,7 +17,7 @@ If Lite closes unexpectedly, reopen it and choose **Settings → About Lunera �
 1. Open Lunera Lite and grant access to local music.
 2. Tap a song to play it. Tap the mini player for artwork, seeking, shuffle, repeat and the queue.
 3. Open **Folders** to play a single folder. Under **Settings → Library → Folders in All Songs**, clear any folders you want to hide from All Songs. They remain available in Folders.
-4. Tap the three dots beside a song or long-press it to change favourites, add it to a playlist or queue, or share the file. **Find** scrolls to the first matching title or artist.
+4. Tap the three dots beside a song or long-press it to change favourites, add it to a playlist or queue, or share the file. **Find** highlights matches in place. Tap the down arrow to cycle through results.
 5. Use the floating crosshair above Shuffle to focus the current or last played song. Focus stays in the current list when possible. For excluded songs it opens the containing folder. The crosshair inside the player returns to the library.
 6. Use the gear to open **Settings** for rescanning, sleep timer, playback and diagnostics.
 
@@ -25,9 +25,15 @@ If Lite closes unexpectedly, reopen it and choose **Settings → About Lunera �
 
 The three dots on a library row open song information, queue, playlist, tag and file actions. The three dots next to the heart in Now Playing open Play speed & pitch, Set as ringtone, Edit tags, Move to a folder and Delete song. Tag changes live in Lite. Ringtones use the full track and require Android system settings access. Moving and deleting affect real files after confirmation and can require storage write access. Android may deny changes on protected storage.
 
-The volume slider adjusts media volume. Below it are Sleep timer, Details, Repeat and Equalizer. The bottom row opens lyrics, output and queue. Speed, pitch and equalizer support depend on the decoder and audio driver. Lyrics are imported as local text. Settings → Player & audio includes playback preferences and a stop-after-each-song option.
+The volume slider adjusts media volume. Below it are Sleep timer, Details, Repeat and Equalizer. The bottom row opens lyrics, output and queue. Speed, pitch and equalizer support depend on the decoder and audio driver. Import LRC or TXT in Lyrics. Timed lines are highlighted and scroll during playback. Manual scrolling suspends automatic scrolling briefly. Settings → Player & audio includes playback preferences and a stop-after-each-song option.
 
 Search Settings from the bottom of the screen. Software Update opens the releases page through your browser on request. Backup & restore saves local collections, excluding audio files. Listening statistics stay on the phone.
+
+### Collections and playback preferences
+
+Open a folder, playlist or Favourites and tap the pencil on its banner. Choose Berry, Indigo, Teal, Plum or Copper, select a local photo, or restore the automatic artwork. The photo is saved privately and cropped to fill the banner. Banner images are excluded from collection backups.
+
+**Settings → Player & audio → Playback controls** can restore queue order, shuffle and repeat, pause when muted, and keep the screen on while playing. Saved queue entries refer to local MediaStore IDs. Missing tracks are skipped. Open Queue to see artwork, track lengths and the current track. Tap another track to jump to it.
 
 ## Appearance
 
@@ -60,12 +66,14 @@ bash build.sh
 python3 tests/check.py
 javac -d build src/org/grimmoir/luneralite/Order.java tests/OrderTest.java
 java -ea -cp build org.grimmoir.luneralite.OrderTest
+javac -d build src/org/grimmoir/luneralite/LyricLines.java tests/LyricLinesTest.java
+java -ea -cp build org.grimmoir.luneralite.LyricLinesTest
 ```
 
 The unsigned output is build/unsigned.apk. To sign, set LITE_STORE and LITE_PASS_FILE to private absolute paths outside the repository, then run the build again. The signer expects a single-key keystore. Never commit credentials.
 
 - Package ID `org.grimmoir.luneralite`
-- Version code 5
+- Version code 6
 - Minimum API 23, target API 36
 - Signing certificate SHA-256 `1852c4a54629160756c218eff3ec3bb316667b8a2f3e4de25943909ec0491dc0`
 
