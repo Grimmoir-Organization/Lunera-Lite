@@ -1,0 +1,27 @@
+name: Android 6 GitHub connectivity
+on:
+  push:
+    branches: [marshmallow-check]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          API: 23
+          ABI: x86
+        run: |
+          set -eu
+          javac --release 8 Probe.java
+          "$(find "$ANDROID_HOME/build-tools" -name d8|sort -V|tail -1)" --min-api 23 Probe.class
+          sed '/^if \[ -f old.apk/,$d' tests/check.sh >/tmp/boot.sh
+          source /tmp/boot.sh
+          adb push classes.dex /data/local/tmp/probe.dex
+          adb shell date
+          adb shell CLASSPATH=/data/local/tmp/probe.dex app_process /system/bin Probe https://api.github.com/repos/Grimmoir-Organization/Lunera-Lite/releases https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.0.0-build.7/Lunera-Lite-1.0.0.apk
+          trap - EXIT
