@@ -16,8 +16,10 @@ jobs:
       - name: Start API 23
         run: |
           sudo setfacl -m u:"$USER":rw /dev/kvm
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$PATH"
-          sdkmanager "system-images;android-23;default;x86" "emulator" "platforms;android-36" "build-tools;36.0.0" > /tmp/sdk.log
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$PATH"
+          sdkmanager "platform-tools" "system-images;android-23;default;x86" "emulator" "platforms;android-36" "build-tools;36.0.0" > /tmp/sdk.log
           echo no | avdmanager create avd --name lite --package "system-images;android-23;default;x86"
           emulator -avd lite -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 1536 > /tmp/emulator.log 2>&1 &
-          bash tests/device.sh || { tail -40 /tmp/emulator.log; adb logcat -d -b crash | tail -100; exit 1; }
+          bash tests/device.sh || { tail -40 /tmp/emulator.log; timeout 15 adb logcat -d -b crash | tail -100; exit 1; }
