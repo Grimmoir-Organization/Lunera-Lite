@@ -1,15 +1,23 @@
 # Lunera Lite
 
-**1.0.0 · Android 6.0 or later · Offline music player**
+**1.0.1 · Android 6.0 or later · Offline music player**
 
 Lunera Lite is designed for phones with limited memory, starting with the Lenovo K3 Note. This is a signed test build. Android 6 device validation and battery measurements are still pending.
+
+## Changes in 1.0.1
+
+Install over the rebuilt 1.0.0 to keep the local library preferences. Songs, Folders, Favourites, History and Playlists are available from the bottom navigation. Back returns from a folder or playlist to its parent list. A mini player appears after a song is selected.
+
+Android 6 and 7 receive explicit media button and transport control registration. The player checks queue bounds and handles invalid media states during pause, seek and position reads.
+
+If Lite closes unexpectedly, reopen it and choose **More → Last crash report → Copy**. The app keeps one private Java crash report on the device. It includes the phone model, API level, last recorded action, exception classes and stack frames. The app never uploads the report. Use **Delete** to remove it. Native crashes, process kills and errors before initialization may leave no report.
 
 ## Listen
 
 1. Open Lunera Lite and grant access to local music.
 2. Tap a song to play it. Tap the mini player for artwork, seeking, shuffle, repeat and the queue.
 3. Open **Folders** to play a single folder. Under **More → Folders in All Songs**, clear any folders you want to hide from All Songs. They remain available in Folders.
-4. Long-press a song to change favourites, add it to a playlist or queue, or open its folder. **Find** scrolls to the first matching title or artist.
+4. Tap the three dots beside a song or long-press it to change favourites, add it to a playlist or queue, or open its folder. **Find** scrolls to the first matching title or artist.
 5. Open **More** to rescan, locate the playing track, manage playlists, set a sleep timer or stop playback.
 
 The library reads music indexed by Android MediaStore. An SD card must be mounted and indexed by Android. Files classified as non-music may be absent. A scan runs when the library activity is created or when requested. History contains the 200 most recently played distinct tracks. The last saved position can be resumed manually.
@@ -26,7 +34,7 @@ The library, folder queues, in-list search, mini player and separate playback se
 | Order | Queue boundaries, repeat and random selection |
 | Artwork | On-demand thumbnail loading with a separate API 29 path |
 
-Only the visible player refreshes progress, once a second during playback. The player manages the playback wake lock. Ordinary pause drops foreground status and schedules resource release after one minute. Artwork uses a sampled legacy album image or a system thumbnail. The library retains track metadata in memory. Battery use and memory consumption depend on the device and library size.
+Only the visible player refreshes progress, every 1.5 seconds during playback. The player manages the playback wake lock. Ordinary pause drops foreground status and schedules resource release after one minute. Artwork uses a sampled legacy album image or a system thumbnail. The library retains track metadata in memory. Battery use and memory consumption depend on the device and library size.
 
 ## Build and test
 
@@ -42,7 +50,7 @@ java -ea -cp build org.grimmoir.luneralite.OrderTest
 The unsigned output is build/unsigned.apk. To sign, set LITE_STORE and LITE_PASS_FILE to private absolute paths outside the repository, then run the build again. The signer expects a single-key keystore. Never commit credentials.
 
 - Package ID `org.grimmoir.luneralite`
-- Version code 1
+- Version code 2
 - Minimum API 23, target API 36
 - Signing certificate SHA-256 `1852c4a54629160756c218eff3ec3bb316667b8a2f3e4de25943909ec0491dc0`
 
