@@ -1,9 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 pkg=org.grimmoir.luneralite
-bash build.sh
-keytool -genkeypair -keystore /tmp/test.p12 -alias test -storepass android -keyalg RSA -validity 2 -dname CN=Test
-"$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:android --out /tmp/lite.apk build/unsigned.apk
+cp Lunera-Lite-1.0.0.apk /tmp/lite.apk
+echo "925dbf1a713f5cb69f9c4e3839beced15a097bfc67b69bad905f12342f730aa0  /tmp/lite.apk" | sha256sum -c -
+curl -fsSL https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.0.0-build.3/Lunera-Lite-1.0.0.apk -o /tmp/old.apk
+echo "b55f7c2906a678e6dcbf9ca556dc28d0f779b262c91879f8119148b345dc3c0e  /tmp/old.apk" | sha256sum -c -
 python3 - <<'PY'
 import wave
 with wave.open('/tmp/Check.wav','wb') as f:
@@ -19,7 +20,8 @@ adb shell getprop ro.build.version.sdk
 adb shell input keyevent 82
 adb shell wm size 720x1280
 adb shell wm density 320
-adb install -g /tmp/lite.apk
+adb install -g /tmp/old.apk
+adb install -r /tmp/lite.apk
 adb push /tmp/Check.wav /sdcard/Music/Check.wav
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Music/Check.wav
 sleep 3
@@ -45,7 +47,7 @@ PY
   echo "Tap $1 $x $y"
   adb shell input tap "$x" "$y"
   sleep 0.6
-  adb shell dumpsys window windows | grep mCurrentFocus | grep luneralite
+  adb shell dumpsys window windows | grep mCurrentFocus | grep -E "luneralite|documentsui"
 }
 back(){ adb shell input keyevent 4; sleep 1; }
 shot(){
@@ -94,5 +96,40 @@ adb shell dumpsys media_session | grep -E 'PlaybackState.*state=3'
 adb shell am start -W -n "$pkg/.Library"
 tap Settings
 tap "Stop playback"
+# Use an emulator screenshot as a local picker fixture.
+adb shell screencap -p /sdcard/Pictures/LiteFixture.png
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/LiteFixture.png
+sleep 2
+tap Settings
+tap Appearance
+tap "Custom image background"
+sleep 2
+adb shell uiautomator dump /sdcard/view.xml
+adb exec-out cat /sdcard/view.xml > /tmp/picker.xml
+read -r x y < <(python3 - <<'PY'
+import re,sys,xml.etree.ElementTree as E
+nodes=list(E.parse('/tmp/picker.xml').iter('node'))
+print([(a.get('text'),a.get('resource-id')) for a in nodes],file=sys.stderr)
+for n in nodes:
+    if 'LiteFixture' in str(n.get('text')) or n.get('resource-id','').endswith('icon_thumb'):
+        a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
+        print((a+c)//2,(b+d)//2)
+        break
+PY
+)
+adb shell input tap "$x" "$y"
+sleep 2
+tap Rotate
+tap Apply
+sleep 1
+adb shell am force-stop "$pkg"
+adb shell am start -W -n "$pkg/.Library"
+sleep 2
+tap Settings
+tap Appearance
+tap "Edit background"
+tap Cancel
+tap Appearance
+tap "Reset background"
 adb logcat -d -b crash
 if adb logcat -d -b crash | grep -q "FATAL EXCEPTION"; then exit 1; fi

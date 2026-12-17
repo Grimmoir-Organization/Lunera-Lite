@@ -32,6 +32,20 @@ public final class Library extends Activity {
     SeekBar bar;
     Dialog full;
     ImageView cover;
+    FrameLayout coverFrame;
+    Backdrop playerBackground;
+    void paintCover(Bitmap art){
+        cover.setImageBitmap(art);
+        // Preserve the complete image on wide album covers without empty bands.
+        Bitmap tint=Bitmap.createScaledBitmap(art,10,10,true);
+        android.graphics.drawable.BitmapDrawable backdrop=new android.graphics.drawable.BitmapDrawable(getResources(),tint);
+        backdrop.setFilterBitmap(true);
+        coverFrame.setBackground(backdrop);
+        if(frame.source==null){
+            Backdrop.Crop gradient=new Backdrop.Crop(tint,null);
+            gradient.dim=light?74:68;playerBackground.crop=gradient;playerBackground.invalidate();
+        }
+    }
     long artworkId=-1;
     int artGeneration;
     boolean needsRefresh;
@@ -39,12 +53,13 @@ public final class Library extends Activity {
         if(!resumed || artworkId==t.id)return;
         artworkId=t.id;
         int generation=++artGeneration;
-        cover.setImageResource(R.drawable.moon);
+        coverFrame.setBackgroundColor(SOFT);cover.setImageResource(R.drawable.moon);
+        playerBackground.crop=frame;playerBackground.invalidate();
         worker.execute(()->{
             android.graphics.Bitmap bitmap=Artwork.load(getContentResolver(),t);
             if(bitmap!=null)runOnUiThread(()->{
                 if(generation==artGeneration && full!=null && full.isShowing() && !isDestroyed())
-                    cover.setImageBitmap(bitmap);
+                    paintCover(bitmap);
             });
         });
     }
@@ -68,6 +83,7 @@ public final class Library extends Activity {
         v.setImageResource(R.drawable.moon);
         if(missing.contains(t.id)||images.isShutdown())return;
         images.execute(()->{
+            if(Thread.currentThread().isInterrupted())return;
             Bitmap hit=thumbs.get(t.id);
             if(hit==null){
                 Bitmap b=Artwork.load(getContentResolver(),t);
@@ -118,7 +134,10 @@ public final class Library extends Activity {
     Dialog page(LinearLayout content,boolean background){
         Dialog d=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
         FrameLayout host=new FrameLayout(this);
-        if(background)host.addView(new Backdrop(this,frame,light));else host.setBackgroundColor(INK);
+        if(background){
+            Backdrop bg=new Backdrop(this,frame,light);
+            host.addView(bg);if("player".equals(content.getTag()))playerBackground=bg;
+        }else host.setBackgroundColor(INK);
         host.addView(content);host.setFitsSystemWindows(true);
         d.setContentView(host);colors(d.getWindow());return d;
     }
@@ -290,6 +309,7 @@ public final class Library extends Activity {
         TextView favTab=item("Favourites",Glyph.FAV,()->switchTab(2));
         favourites=favTab;root.addView(favTab);
         status=button("Reading music…",14,()->{
+            if(checkSelfPermission(permission())!=PackageManager.PERMISSION_GRANTED){access();return;}
             if(tab==4)input("Playlist name",name->{
                 if(!prefs.contains("list:"+name))prefs.edit().putString("list:"+name,"").apply();
                 playlist=name;refresh();
@@ -477,18 +497,24 @@ public final class Library extends Activity {
     void openPlayer(){
         if(audio==null || audio.current()==null || (full!=null&&full.isShowing()))return;
         Diagnostics.action="Open player";
-        LinearLayout l=box(false);full=page(l,true);
+        LinearLayout l=box(false);l.setTag("player");full=page(l,true);
         l.setPadding(dp(22),dp(10),dp(22),dp(16));
         LinearLayout head=box(true);head.addView(tool("Collapse",Glyph.DOWN,full::dismiss));
         TextView heading=label("Now playing",16,FG);heading.setGravity(Gravity.CENTER);fill(head,heading);
         head.addView(tool("Song options",Glyph.MORE,()->options(audio.current())));l.addView(head);
         FrameLayout well=new FrameLayout(this);fill(l,well);
-        cover=new ImageView(this);round(cover,24);cover.setElevation(dp(7));cover.setImageResource(R.drawable.moon);
-        well.addView(cover,new FrameLayout.LayoutParams(1,1,Gravity.CENTER));
+        FrameLayout square=coverFrame=new FrameLayout(this);
+        square.setOutlineProvider(new ViewOutlineProvider(){
+            @Override public void getOutline(View v,Outline o){o.setRoundRect(0,0,v.getWidth(),v.getHeight(),dp(22));}
+        });
+        square.setClipToOutline(true);square.setElevation(dp(7));
+        cover=new ImageView(this);cover.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        square.addView(cover,-1,-1);
+        well.addView(square,new FrameLayout.LayoutParams(1,1,Gravity.CENTER));
         well.addOnLayoutChangeListener((v,a,b,c,d,e,f,g,h)->{
             int size=Math.max(1,Math.min(c-a,d-b)-dp(14));
-            if(cover!=null&&cover.getParent()==well&&cover.getLayoutParams().width!=size)
-                cover.setLayoutParams(new FrameLayout.LayoutParams(size,size,Gravity.CENTER));
+            if(square.getLayoutParams().width!=size)
+                square.setLayoutParams(new FrameLayout.LayoutParams(size,size,Gravity.CENTER));
         });
         LinearLayout info=box(true);LinearLayout names=box(false);
         fullTitle=label("",23,FG);artist=label("",16,MUTED);names.addView(fullTitle);names.addView(artist);fill(info,names);
