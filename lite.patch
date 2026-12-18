@@ -4478,7 +4478,7 @@ index 6c3c8ee..1fae038 100644
              VibrationEffect.createPredefined(if (strong) VibrationEffect.EFFECT_HEAVY_CLICK else VibrationEffect.EFFECT_TICK)
          } else {
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/theme/Theme.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/theme/Theme.kt
-index a0c893d..d14a06e 100644
+index a0c893d..386a3c5 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/theme/Theme.kt
 +++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/theme/Theme.kt
 @@ -109,7 +109,7 @@ fun LuneraTheme(
@@ -4502,7 +4502,7 @@ index a0c893d..d14a06e 100644
 +    val compact = remember(system) {
 +        androidx.compose.ui.unit.Density(system.density * 0.86f, system.fontScale)
 +    }
-+    CompositionLocalProvider(
++    androidx.compose.runtime.CompositionLocalProvider(
 +        androidx.compose.ui.platform.LocalDensity provides compact,
 +        androidx.compose.material3.LocalRippleConfiguration provides null,
 +        androidx.compose.foundation.LocalOverscrollFactory provides null,
