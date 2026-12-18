@@ -1,8 +1,0 @@
-{
-  "description": "Lunera Lite 1.0.0 · Compact layout",
-  "image": "",
-  "changelog": [
-    {"title":"Library","items":["Updated to Lunera 2.1.10.3 search and folder controls. Compact spacing and type keep more of the library visible."]},
-    {"title":"Player","items":["The player uses a plain background or a solid color. Track information changes immediately. Custom home photos remain available without blur."]}
-  ]
-}
