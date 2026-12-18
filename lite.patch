@@ -398,10 +398,10 @@ index a914b21..af3f83c 100644
      ) {
          navigationBuilder(
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/AppRootContent.kt b/app/src/main/kotlin/org/grimmoir/lunera/AppRootContent.kt
-index 72988ef..f913ab3 100644
+index 8bd1d8b..788d73d 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/AppRootContent.kt
 +++ b/app/src/main/kotlin/org/grimmoir/lunera/AppRootContent.kt
-@@ -714,8 +714,7 @@ internal fun AppRootContent(
+@@ -716,8 +716,7 @@ internal fun AppRootContent(
  
              // One provider replaces Android's stretch/glow edge effect with the
              // iOS rubber-band for every scroll container in the app.
@@ -411,7 +411,7 @@ index 72988ef..f913ab3 100644
  
              val enterSearch = search.enterSearch
              val navSearchState = search.navSearchState(inSearchScreen, inSearchInputScreen, navController)
-@@ -728,8 +727,7 @@ internal fun AppRootContent(
+@@ -730,8 +729,7 @@ internal fun AppRootContent(
              val fullscreenVideo = remember { org.grimmoir.lunera.ui.player.FullscreenVideoState() }
              CompositionLocalProvider(
                  org.grimmoir.lunera.ui.player.LocalFullscreenVideo provides fullscreenVideo,
@@ -421,7 +421,7 @@ index 72988ef..f913ab3 100644
                  LocalDatabase provides database,
                  LocalLocalOnlyMode provides localOnlyMode,
                  LocalNavSearchState provides navSearchState,
-@@ -890,7 +888,7 @@ internal fun AppRootContent(
+@@ -892,7 +890,7 @@ internal fun AppRootContent(
                                          if ((directTopBlur && shouldShowTopBar) || currentRoute == "settings" || currentRoute?.startsWith("settings/") == true) {
                                              Modifier
                                          } else {
@@ -686,7 +686,7 @@ index c149611..25bb875 100644
      private val preview = MutableStateFlow<Boolean?>(null)
      private fun prefs(context: Context) =
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/core/updater/LuneraUpdater.kt b/app/src/main/kotlin/org/grimmoir/lunera/core/updater/LuneraUpdater.kt
-index 4a38b6e..a5ee432 100644
+index 4a38b6e..528378d 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/core/updater/LuneraUpdater.kt
 +++ b/app/src/main/kotlin/org/grimmoir/lunera/core/updater/LuneraUpdater.kt
 @@ -26,7 +26,7 @@ import androidx.lifecycle.Lifecycle
@@ -724,26 +724,15 @@ index 4a38b6e..a5ee432 100644
  
  const val KEY_LAST_NOTIFIED_TAG = "last_notified_update_tag"
  
-@@ -661,8 +662,8 @@ private val noticeState by lazy {
+@@ -661,7 +662,7 @@ private val noticeState by lazy {
      val tag = prefs.decodeString("release_tag", "").orEmpty()
      val preview = prefs.decodeBool("release_preview", false)
      androidx.compose.runtime.mutableStateOf(
 -        if (prefs.decodeBool(KEY_UPDATE_AVAILABLE, false) && isNewerVersion(tag, BuildConfig.VERSION_NAME) &&
--            (!preview || prefs.decodeBool(KEY_BETA_UPDATES, false))) ReleaseNotice(tag, preview) else null
 +        if (prefs.decodeBool(KEY_UPDATE_AVAILABLE, false) && isNewerVersion(tag, installedLiteTag) &&
-+            (!preview || prefs.decodeBool(KEY_BETA_UPDATES, true))) ReleaseNotice(tag, preview) else null
+             (!preview || prefs.decodeBool(KEY_BETA_UPDATES, false))) ReleaseNotice(tag, preview) else null
      )
  }
- 
-@@ -709,7 +710,7 @@ fun getLastCheckedTime(context: Context): String =
-     updatePrefs().decodeString(KEY_LAST_CHECKED_TIME, "") ?: ""
- 
- fun getBetaUpdatesSetting(context: Context): Boolean =
--    updatePrefs().decodeBool(KEY_BETA_UPDATES, false)
-+    updatePrefs().decodeBool(KEY_BETA_UPDATES, true)
- 
- fun saveBetaUpdatesSetting(context: Context, enabled: Boolean) {
-     updatePrefs().encode(KEY_BETA_UPDATES, enabled)
 @@ -725,6 +726,10 @@ private fun formatGitHubDate(githubDate: String): String = try {
      githubDate
  }
@@ -1460,6 +1449,19 @@ index 978de00..cc4ad98 100644
      suspendCancellableCoroutine { cont ->
          val bmp = ensureBitmap()
          val launched = try {
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/FlamingoLyrics.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/FlamingoLyrics.kt
+index 3eb68dc..c6cacbd 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/FlamingoLyrics.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/FlamingoLyrics.kt
+@@ -55,7 +55,7 @@ fun FlamingoLyrics(
+     LaunchedEffect(lines, isSynced) {
+         if (!isSynced) return@LaunchedEffect
+         while (true) {
+-            withFrameNanos { }
++            kotlinx.coroutines.delay(250L)
+             val position = playhead()
+             current.intValue = primaryLyricLineIndex(lines, position)
+         }
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/GlassEffect.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/GlassEffect.kt
 index f1c026c..1f72143 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/GlassEffect.kt
@@ -1508,7 +1510,7 @@ index f7835ab..280c4fb 100644
              is HeroSource.Artwork -> {
                  // Fade in the artwork once it loads.
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/HomeImageBackground.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/HomeImageBackground.kt
-index 92a10b5..3d05875 100644
+index 92a10b5..bbdc6b9 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/HomeImageBackground.kt
 +++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/HomeImageBackground.kt
 @@ -65,7 +65,6 @@ fun rememberHomeBackgroundTargetSize(quality: Float): Pair<Int, Int> {
@@ -1519,15 +1521,19 @@ index 92a10b5..3d05875 100644
  
  /** True when a custom image or background color is set. */
  @Composable
-@@ -101,7 +100,6 @@ fun BoxScope.HomeImageBackground(
-     val (blur) = rememberPreference(HomeBackgroundBlurKey, 48f)
+@@ -98,10 +97,9 @@ fun BoxScope.HomeImageBackground(
+ ) {
+     val (enabled) = rememberPreference(HomeBackgroundEnabledKey, false)
+     val (path) = rememberPreference(HomeBackgroundPathKey, "")
+-    val (blur) = rememberPreference(HomeBackgroundBlurKey, 48f)
++
      val (userDim) = rememberPreference(HomeBackgroundDimKey, 0.4f)
      val dim = .56f + .44f * userDim.coerceIn(0f, 1f)
 -    val (animate) = rememberPreference(HomeBackgroundAnimateKey, false)
      val (isVideo) = rememberPreference(HomeBackgroundIsVideoKey, false)
      if (!enabled || path.isEmpty()) {
          // Keep the user's solid background color visible when no image is set.
-@@ -112,31 +110,7 @@ fun BoxScope.HomeImageBackground(
+@@ -112,74 +110,15 @@ fun BoxScope.HomeImageBackground(
          return
      }
  
@@ -1558,18 +1564,58 @@ index 92a10b5..3d05875 100644
 -    )
 +    if (isVideo) return
  
-     // BlurredBackdropImage bakes and caches the blur off the UI thread.
-     val (quality) = rememberPreference(HomeBackgroundQualityKey, 1f)
-@@ -161,8 +135,7 @@ fun BoxScope.HomeImageBackground(
-         contentScale = ContentScale.Crop,
-         alignment = Alignment.Center,
-         modifier = Modifier
+-    // BlurredBackdropImage bakes and caches the blur off the UI thread.
+-    val (quality) = rememberPreference(HomeBackgroundQualityKey, 1f)
+-    val (targetWidth, targetHeight) = rememberHomeBackgroundTargetSize(quality)
+-    // A weak blur hides nothing, so the bake grows from the small blurred size toward the full screen size as blur drops.
+-    val bakeSize = remember(quality, blur, targetWidth, targetHeight) {
+-        val blurredEdge = BackgroundBakeMaxEdge * quality.coerceIn(0.3f, 1f)
+-        val sharpEdge = maxOf(targetWidth, targetHeight).toFloat()
+-        val softness = (blur / FullBlurDp).coerceIn(0f, 1f)
+-        (sharpEdge + (blurredEdge - sharpEdge) * softness).toInt().coerceAtLeast(1)
++    val context = androidx.compose.ui.platform.LocalContext.current
++    val request = remember(path, context) {
++        coil3.request.ImageRequest.Builder(context).data(File(path)).size(540, 960).build()
+     }
+-    val backdropFile = remember(path) { File(path) }
+-
+-    val motion = rememberMotionFrame()
+-    if (path.endsWith(".gif", true) && motion != null) {
+-        coil3.compose.AsyncImage(model = backdropFile, contentDescription = null, contentScale = ContentScale.FillBounds,
+-            modifier = Modifier.matchParentSize().graphicsLayer { frameMedia(motion, 1f, 1f) })
+-    } else BlurredBackdropImage(
+-        model = backdropFile,
+-        screenBlurRadiusDp = blur,
+-        decodeSize = bakeSize,
+-        contentScale = ContentScale.Crop,
+-        alignment = Alignment.Center,
+-        modifier = Modifier
 -            .matchParentSize()
 -            .then(if (animate) Modifier.graphicsLayer { alpha = introAlpha } else Modifier),
-+            .matchParentSize(),
++    coil3.compose.AsyncImage(
++        model = request, contentDescription = null, contentScale = ContentScale.Crop,
++        modifier = Modifier.matchParentSize(),
      )
-     Box(
-         modifier = Modifier
+-    Box(
+-        modifier = Modifier
+-            .matchParentSize()
+-            .background(AppTheme.colorScheme.surface.copy(alpha = dim)),
+-    )
+-    if (withGradient) {
+-        val primary = AppTheme.colorScheme.primary
+-        Box(
+-            modifier = Modifier
+-                .matchParentSize()
+-                .background(
+-                    Brush.verticalGradient(
+-                        0.55f to Color.Transparent,
+-                        1f to primary.copy(alpha = 0.55f),
+-                    ),
+-                ),
+-        )
+-    }
++    Box(Modifier.matchParentSize().background(AppTheme.colorScheme.surface.copy(alpha = dim)))
+ }
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/IosPageSheet.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/IosPageSheet.kt
 index ac73c57..087d00d 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/IosPageSheet.kt
@@ -1930,8 +1976,87 @@ index 1824270..a6b4c86 100644
              val height = size.height * fraction
              drawRoundRect(color, Offset(i * (barWidth + 4.dp).toPx(), size.height - height),
                  size.copy(width = barWidth.toPx(), height = height), radius)
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/SeededHeroChrome.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/SeededHeroChrome.kt
+index ae212ff..a19270d 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/SeededHeroChrome.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/SeededHeroChrome.kt
+@@ -271,27 +271,8 @@ fun rememberDetailChromeEntrance(
+     iconCount: Int = 3,
+     startDelayMillis: Int = Motion.MorphEnterMillis,
+ ): DetailChromeEntrance {
+-    val container = remember { Animatable(0f) }
+-    val backIcon = remember { Animatable(0f) }
+-    val icons = remember(iconCount) { List(iconCount) { Animatable(0f) } }
+-    LaunchedEffect(startDelayMillis, icons) {
+-        delay(startDelayMillis.toLong())
+-        launch {
+-            container.animateTo(
+-                1f,
+-                spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
+-            )
+-        }
+-        launch { backIcon.animateTo(1f, tween(200)) }
+-        icons.forEachIndexed { index, state ->
+-            launch {
+-                delay(40L * (index + 1))
+-                state.animateTo(1f, tween(200))
+-            }
+-        }
+-    }
+-    return remember(container, backIcon, icons) {
+-        DetailChromeEntrance(container, backIcon, icons)
++    return remember(iconCount) {
++        DetailChromeEntrance(Animatable(1f), Animatable(1f), List(iconCount) { Animatable(1f) })
+     }
+ }
+ 
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/Skeletons.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/Skeletons.kt
+index 4d2b340..c7d7405 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/Skeletons.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/Skeletons.kt
+@@ -46,39 +46,10 @@ private val LineShape = RoundedCornerShape(4.dp)
+ private val TitleWidths = listOf(0.68f, 0.46f, 0.58f, 0.74f, 0.52f)
+ private val SubtitleWidths = listOf(0.34f, 0.44f, 0.27f, 0.38f, 0.31f)
+ 
+-/**
+- * One placeholder block, with a highlight sweeping across it.
+- *
+- * The sweep is read inside the draw block rather than the composable body: a
+- * screenful of these would otherwise recompose on every animation frame, and
+- * all any of them needs per frame is a fresh gradient.
+- */
+ @Composable
+ fun ShimmerBox(modifier: Modifier = Modifier, shape: Shape = BlockShape) {
+     val base = AppTheme.colorScheme.surfaceVariant
+-    val highlight = AppTheme.colorScheme.onSurfaceVariant
+-        .copy(alpha = 0.16f)
+-        .compositeOver(base)
+-    val sweep = rememberInfiniteTransition(label = "skeleton").animateFloat(
+-        initialValue = 0f,
+-        targetValue = 1f,
+-        animationSpec = infiniteRepeatable(tween(SHIMMER_PERIOD_MS, easing = LinearEasing)),
+-        label = "sweep",
+-    )
+-    Box(
+-        modifier
+-            .clip(shape)
+-            .drawWithCache {
+-                val band = size.width * 0.5f
+-                val startX = -band + sweep.value * (size.width + band * 2)
+-                val brush = Brush.horizontalGradient(
+-                    colors = listOf(base, highlight, base),
+-                    startX = startX,
+-                    endX = startX + band,
+-                )
+-                onDrawBehind { drawRect(brush) }
+-            },
+-    )
++    Box(modifier.clip(shape).drawWithCache { onDrawBehind { drawRect(base) } })
+ }
+ 
+ /** A placeholder for one line of text, sized as a fraction of its parent. */
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/SymbolIcon.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/SymbolIcon.kt
-index d07839a..3fdba25 100644
+index d07839a..03713ea 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/SymbolIcon.kt
 +++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/SymbolIcon.kt
 @@ -90,71 +90,17 @@ fun SymbolIcon(
@@ -2012,6 +2137,26 @@ index d07839a..3fdba25 100644
          contentDescription = contentDescription,
      )
  }
+@@ -178,9 +124,7 @@ fun DownloadRingIcon(
+ ) {
+     val color = if (tint.isSpecified) tint else IosTheme.tint
+     val target = download?.takeIf { it.percentDownloaded >= 0f }?.let { it.percentDownloaded / 100f }
+-    val progress by animateFloatAsState(target ?: 0f, label = "downloadProgress")
+-    val spin = androidx.compose.animation.core.rememberInfiniteTransition(label = "downloadSpin")
+-        .animateFloat(0f, 360f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1000, easing = androidx.compose.animation.core.LinearEasing)), label = "spin")
++    val progress = target ?: 0f
+     androidx.compose.foundation.layout.Box(modifier.size(size), contentAlignment = Alignment.Center) {
+         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+             val stroke = 2.dp.toPx()
+@@ -190,7 +134,7 @@ fun DownloadRingIcon(
+             drawArc(color.copy(alpha = 0.25f), 0f, 360f, false, topLeft, arcSize, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+             drawArc(
+                 color,
+-                if (target == null) spin.value - 90f else -90f,
++                -90f,
+                 if (target == null) 90f else 360f * progress,
+                 false, topLeft, arcSize,
+                 style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/TopFadeBlur.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/TopFadeBlur.kt
 index 523e3f5..5914e58 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/TopFadeBlur.kt
@@ -2109,18 +2254,50 @@ index 523e3f5..5914e58 100644
  
  private fun scrimBrush(scrimColor: Color) = Brush.verticalGradient(
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/WaveformSeekBar.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/WaveformSeekBar.kt
-index 8ea6315..ec8926a 100644
+index 8ea6315..5084711 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/WaveformSeekBar.kt
 +++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/WaveformSeekBar.kt
-@@ -171,7 +171,7 @@ fun rememberPlaybackFraction(player: Player, isPlaying: Boolean): State<Float> {
+@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
+ import androidx.compose.foundation.Canvas
+ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+ import androidx.compose.foundation.gestures.detectTapGestures
++import androidx.lifecycle.repeatOnLifecycle
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.State
+@@ -156,22 +157,17 @@ fun ScrollingWaveformSeekBar(
+ @Composable
+ fun rememberPlaybackFraction(player: Player, isPlaying: Boolean): State<Float> {
+     val fraction = remember { mutableFloatStateOf(0f) }
+-    LaunchedEffect(player, isPlaying) {
+-        val interval = if (isPlaying) PlayingPollIntervalMs else PausedPollIntervalMs
+-        while (isActive) {
+-            val duration = player.duration
+-            fraction.floatValue = if (duration > 0L) {
+-                (player.currentPosition.toFloat() / duration).coerceIn(0f, 1f)
+-            } else {
+-                0f
+-            }
+-            delay(interval)
++    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
++    LaunchedEffect(owner, player, isPlaying) {
++        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
++            do {
++                val duration = player.duration
++                fraction.floatValue = if (duration > 0L) {
++                    (player.currentPosition.toFloat() / duration).coerceIn(0f, 1f)
++                } else 0f
++                if (isPlaying) delay(1000L)
++            } while (isPlaying)
+         }
+     }
      return fraction
  }
- 
+-
 -private const val PlayingPollIntervalMs = 100L
-+private const val PlayingPollIntervalMs = 1000L
- 
- /** Slow enough to keep the app idle, fast enough that a scrub while paused tracks. */
- private const val PausedPollIntervalMs = 250L
+-
+-/** Slow enough to keep the app idle, fast enough that a scrub while paused tracks. */
+-private const val PausedPollIntervalMs = 250L
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/backdrop/backdrops/LayerBackdropModifier.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/backdrop/backdrops/LayerBackdropModifier.kt
 index fd55a0e..52b3e1e 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/backdrop/backdrops/LayerBackdropModifier.kt
@@ -2134,6 +2311,47 @@ index fd55a0e..52b3e1e 100644
  
  private class LayerBackdropElement(
      val backdrop: LayerBackdrop,
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/flamingo/FlamingoLyricView.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/flamingo/FlamingoLyricView.kt
+index ccd6924..9d030a3 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/flamingo/FlamingoLyricView.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/flamingo/FlamingoLyricView.kt
+@@ -174,7 +174,7 @@ fun YosLyricView(
+             LaunchedEffect(isTtmlLyrics, lrcEntries) {
+                 while (isTtmlLyrics) {
+                     ttmlLiveTime.intValue = liveTimeLambda()
+-                    androidx.compose.runtime.withFrameNanos { }
++                    kotlinx.coroutines.delay(250L)
+                 }
+             }
+         }
+@@ -569,7 +569,7 @@ fun LazyItemScope.LyricItem(
+             LaunchedEffect(isCurrentLambda()) {
+                 liveTime.intValue = liveTimeLambda()
+                 if (isCurrentLambda()) while (true) {
+-                    androidx.compose.runtime.withFrameNanos { }
++                    kotlinx.coroutines.delay(250L)
+                     liveTime.intValue = liveTimeLambda()
+                 }
+             }
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/ios/compat/IosCompat.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/ios/compat/IosCompat.kt
+index 466021a..395aff0 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/ios/compat/IosCompat.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/ios/compat/IosCompat.kt
+@@ -289,13 +289,7 @@ fun LinearProgressIndicator(
+ ) {
+     val tint = if (color.isSpecified) color else IosTheme.tint
+     val track = if (trackColor.isSpecified) trackColor else IosTheme.colors.systemGray5
+-    val transition = rememberInfiniteTransition(label = "LinearProgress")
+-    val animationProgress by transition.animateFloat(
+-        initialValue = 0f,
+-        targetValue = 1f,
+-        animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing)),
+-        label = "LinearProgressAnimation",
+-    )
++    val animationProgress = 0.5f
+     Canvas(
+         modifier
+             .fillMaxWidth()
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/AppleMiniPlayer.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/AppleMiniPlayer.kt
 index ef87195..d4271e3 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/AppleMiniPlayer.kt
@@ -2189,10 +2407,27 @@ index 22a76c2..03043fb 100644
          session.connection.mediaMetadata.collect { metadata ->
              if (metadata != null && metadata.id != session.stream.mediaId) state.close()
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/MiniPlayer.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/MiniPlayer.kt
-index 6fe5ebe..d25585f 100644
+index 6fe5ebe..56051bc 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/MiniPlayer.kt
 +++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/MiniPlayer.kt
-@@ -719,7 +719,7 @@ private fun NewMiniPlayerSongInfo(
+@@ -240,7 +240,6 @@ private fun NewMiniPlayer(
+     val miniPlayerBackground by rememberEnumPreference(MiniPlayerBackgroundStyleKey, defaultValue = PlayerBackgroundStyle.DEFAULT)
+     val miniPlayerWaveform by rememberPreference(MiniPlayerWaveformKey, defaultValue = false)
+     val isPlaying by playerConnection.isPlaying.collectAsStateWithLifecycle()
+-    val waveFraction = rememberPlaybackFraction(playerConnection.player, isPlaying)
+ 
+     val playbackState by playerConnection.playbackState.collectAsStateWithLifecycle()
+     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
+@@ -456,7 +455,7 @@ private fun NewMiniPlayer(
+                     if (miniPlayerWaveform) {
+                         Spacer(modifier = Modifier.height(2.dp))
+                         ScrollingWaveformSeekBar(
+-                            progress = { waveFraction.value },
++                            progress = { progressState.progress },
+                             onSeek = { f ->
+                                 val d = playerConnection.player.duration
+                                 if (d > 0L) playerConnection.player.seekTo((f * d).toLong())
+@@ -719,7 +718,7 @@ private fun NewMiniPlayerSongInfo(
                  fontWeight = FontWeight.Medium,
                  maxLines = 1,
                  overflow = TextOverflow.Ellipsis,
@@ -2201,7 +2436,7 @@ index 6fe5ebe..d25585f 100644
              )
              Row(
                  horizontalArrangement = Arrangement.SpaceBetween,
-@@ -733,7 +733,7 @@ private fun NewMiniPlayerSongInfo(
+@@ -733,7 +732,7 @@ private fun NewMiniPlayerSongInfo(
                          fontSize = 12.sp,
                          maxLines = 1,
                          overflow = TextOverflow.Ellipsis,
@@ -2210,7 +2445,7 @@ index 6fe5ebe..d25585f 100644
                      )
                  }
              }
-@@ -1038,7 +1038,7 @@ private fun LegacyMiniMediaInfo(
+@@ -1038,7 +1037,7 @@ private fun LegacyMiniMediaInfo(
                  fontWeight = FontWeight.Bold,
                  maxLines = 1,
                  overflow = TextOverflow.Ellipsis,
@@ -2220,10 +2455,119 @@ index 6fe5ebe..d25585f 100644
  
              if (mediaMetadata.artists.any { it.name.isNotBlank() }) {
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Player.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Player.kt
-index c4431e5..95ce9f7 100644
+index c4431e5..ed761d9 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Player.kt
 +++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Player.kt
-@@ -775,7 +775,7 @@ fun BottomSheetPlayer(
+@@ -493,10 +493,7 @@ fun BottomSheetPlayer(
+     }
+     var lastManualSeekTime by remember { mutableLongStateOf(0L) }
+ 
+-    var gradientColors by remember {
+-        mutableStateOf<List<Color>>(emptyList())
+-    }
+-    val gradientColorsCache = remember { mutableMapOf<String, List<Color>>() }
++
+ 
+     // Keep the queue topped up from automix without mutating the player mid-composition.
+     // isPreviewOnly: the DIY editor mounts a second copy of this composable: without this
+@@ -517,96 +514,7 @@ fun BottomSheetPlayer(
+     val maxSystemVolume = systemVolumeHolder.max
+     val systemVolume by systemVolumeHolder.volume
+ 
+-    val defaultGradientColors = listOf(AppTheme.colorScheme.surface, AppTheme.colorScheme.surfaceVariant)
+-    val fallbackColor = AppTheme.colorScheme.surface.toArgb()
+-
+-    // Match backdrop timing to the audio crossfade; use a slower default otherwise.
+-    val crossfadeMs by playerConnection.crossfadeDurationMs.collectAsStateWithLifecycle()
+-    val bgFadeMs = ambientTransitionMillis(crossfadeMs)
+-    // Sample video colors once per video, then transition the backdrop to them.
+-    // Transition the backdrop after the cover and lyrics during a track change.
+-    val trackChoreography = rememberTrackChoreography(mediaMetadata)
+-    val ambientMetadata = trackChoreography.ambient.value
+-    val videoLook = CanvasVideoLooks.forMedia(ambientMetadata?.id)
+-
+-    suspend fun extractGradientColors(source: Any, style: PlayerBackgroundStyle): List<Color>? =
+-        withContext(Dispatchers.IO) {
+-            val bitmap = when (source) {
+-                is android.graphics.Bitmap -> source
+-                else -> {
+-                    val request = ImageRequest.Builder(context)
+-                        .data(source)
+-                        .size(200, 200)
+-                        .allowHardware(false)
+-                        .build()
+-                    runCatching { context.imageLoader.execute(request) }.getOrNull()?.image?.toBitmap()
+-                }
+-            } ?: return@withContext null
+-            val palette = withContext(Dispatchers.Default) {
+-                Palette.from(bitmap)
+-                    .maximumColorCount(8)
+-                    .resizeBitmapArea(100 * 100)
+-                    .generate()
+-            }
+-            if (style == PlayerBackgroundStyle.GLOW_ANIMATED) {
+-                listOf(
+-                    Color(palette.getVibrantColor(fallbackColor)),
+-                    Color(palette.getLightVibrantColor(fallbackColor)),
+-                    Color(palette.getDarkVibrantColor(fallbackColor)),
+-                    Color(palette.getMutedColor(fallbackColor)),
+-                    Color(palette.getLightMutedColor(fallbackColor)),
+-                    Color(palette.getDarkMutedColor(fallbackColor)),
+-                ).distinct()
+-            } else {
+-                PlayerColorExtractor.extractGradientColors(palette = palette, fallbackColor = fallbackColor)
+-            }
+-        }
+-
+-    LaunchedEffect(ambientMetadata?.id, playerBackground, videoLook) {
+-        if (playerBackground == PlayerBackgroundStyle.GRADIENT || playerBackground == PlayerBackgroundStyle.GLOW_ANIMATED) {
+-            val currentMetadata = ambientMetadata ?: return@LaunchedEffect
+-            val look = videoLook
+-            val key = if (look != null) {
+-                "${currentMetadata.id}#video:$playerBackground:${look.liveFrameVersion}"
+-            } else {
+-                "${currentMetadata.id}:$playerBackground"
+-            }
+-            if (look != null) {
+-                val liveVideoPrefix = "${currentMetadata.id}#video:$playerBackground:"
+-                gradientColorsCache.keys.removeAll { it.startsWith(liveVideoPrefix) && it != key }
+-            }
+-            gradientColorsCache[key]?.let {
+-                gradientColors = it
+-                return@LaunchedEffect
+-            }
+-            val source: Any = look?.stitched ?: currentMetadata.thumbnailUrl ?: return@LaunchedEffect
+-            extractGradientColors(source, playerBackground)?.let {
+-                gradientColorsCache[key] = it
+-                gradientColors = it
+-            }
+-        } else {
+-            gradientColors = emptyList()
+-        }
+-    }
+ 
+-    // Precompute the next track's colors so its backdrop can transition immediately.
+-    LaunchedEffect(mediaMetadata?.id, playerBackground) {
+-        val player = playerConnection.player
+-        val nextIndex = player.nextMediaItemIndex
+-        if (nextIndex == C.INDEX_UNSET || nextIndex >= player.mediaItemCount) return@LaunchedEffect
+-        val next = player.getMediaItemAt(nextIndex)
+-        val nextUrl = next.mediaMetadata.artworkUri?.toString() ?: return@LaunchedEffect
+-        when (playerBackground) {
+-            PlayerBackgroundStyle.FLUID_MESH -> prewarmMeshPalette(context, nextUrl)
+-            PlayerBackgroundStyle.GRADIENT, PlayerBackgroundStyle.GLOW_ANIMATED -> {
+-                val key = "${next.mediaId}:$playerBackground"
+-                if (gradientColorsCache[key] == null) {
+-                    extractGradientColors(nextUrl, playerBackground)?.let { gradientColorsCache[key] = it }
+-                }
+-            }
+-            else -> Unit
+-        }
+-    }
+ 
+     val (showUpNext) = rememberPreference(ShowUpNextKey, defaultValue = false)
+     val (appTextColorInt) = rememberPreference(AppTextColorKey, defaultValue = 0)
+@@ -775,7 +683,7 @@ fun BottomSheetPlayer(
          if (!isCasting && isPlaying) {
              playbackUiLifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                  while (isActive) {
@@ -2232,7 +2576,7 @@ index c4431e5..95ce9f7 100644
                      if (sliderPosition == null) { // Only update if user isn't dragging
                          position = playerConnection.player.currentPosition
                          duration = playerConnection.player.duration
-@@ -879,7 +879,7 @@ fun BottomSheetPlayer(
+@@ -879,7 +787,7 @@ fun BottomSheetPlayer(
          // iOS 27 container morph: the player grows out of the mini player as one card.
          morphEnabled = PlayerMorph.enabled,
          // Keep content composed while collapsed so it is ready when the opening morph starts.
@@ -2241,7 +2585,620 @@ index c4431e5..95ce9f7 100644
          // The editor preview controls its own anchor; prevent its gestures from collapsing
          // or dismissing this sheet and stopping playback.
          isExpandable = !isPreviewOnly,
-@@ -1865,7 +1865,7 @@ fun BottomSheetPlayer(
+@@ -932,608 +840,12 @@ fun BottomSheetPlayer(
+             }
+         },
+         background = {
+-            val glassConfig = LocalGlassEffectConfig.current
+-            // Only GLASS uses the full-screen capture and blur chain.
+-            // The V2 player uses a dark artwork tint to keep its bright controls legible.
+-            val v2HeroBackground = useAppleMusicPlayer && playerBackground in listOf(
+-                PlayerBackgroundStyle.APPLE_MUSIC, PlayerBackgroundStyle.GRADIENT,
+-            )
+-            val glassActive = !v2HeroBackground && playerBackground == PlayerBackgroundStyle.GLASS && isGlassAllowed()
+-
+             Box(
+-                modifier = Modifier
+-                    .fillMaxSize()
+-                    // Isolate this layer so sibling updates do not recapture the whole background.
+-                    .graphicsLayer()
+-                    .layerBackdrop(playerBackdrop, frozen = state.backdropFrozen)
+-                    .graphicsLayer()
+-                    .then(
+-                        if (glassActive) {
+-                            // GLASS samples the root backdrop with a stronger blur than the pills.
+-                            Modifier.liquidGlass(
+-                                config = glassConfig,
+-                                applyEdgeEffects = false,
+-                                blurRadiusDp = (glassConfig.blurRadius * PLAYER_BLUR_MULTIPLIER)
+-                                    .coerceAtMost(100f),
+-                            )
+-                        } else {
+-                            Modifier.background(bottomSheetBackgroundColor)
+-                        }
+-                    )
+-            ) {
+-                // V2 hero owns its art-edge gradient. Squared retains the selected
+-                // background, without a second hero cover beneath its own square.
+-                if (v2HeroBackground) {
+-                    NowPlayingBackground(
+-                        artworkUrl = ambientMetadata?.thumbnailUrl,
+-                        hero = v2Look == org.grimmoir.lunera.constants.PlayerLook.HERO,
+-                        videoLook = CanvasVideoLooks.forMedia(ambientMetadata?.id),
+-                        transitionMillis = maxOf(bgFadeMs, 800),
+-                        modifier = Modifier
+-                            .fillMaxSize()
+-                            .graphicsLayer { alpha = backgroundAlpha() }
+-                            .backdropStaticRegion(playerBackdrop),
+-                    )
+-                } else
+-                // Secondary dynamic layers (Artwork Blur, Mesh, Canvas) render ON TOP
+-                // of the base fill — except GLASS, whose liquid-glass base above
+-                // IS the look, so it adds nothing here.
+-                when (playerBackground) {
+-                    PlayerBackgroundStyle.GLASS -> {}
+-                    PlayerBackgroundStyle.BLUR -> {
+-                        AnimatedContent(
+-                            targetState = videoLook?.representative ?: ambientMetadata?.thumbnailUrl,
+-                            transitionSpec = {
+-                                fadeIn(tween(bgFadeMs, easing = SeamlessEasing))
+-                                    .togetherWith(fadeOut(tween(bgFadeMs, easing = SeamlessEasing)))
+-                            },
+-                            label = "blurBackground"
+-                        ) { thumbnailUrl ->
+-                            if (thumbnailUrl != null) {
+-                                // Track art stays static while seeking, avoiding repeated backdrop captures.
+-                                Box(
+-                                    modifier = Modifier
+-                                        .graphicsLayer { alpha = backgroundAlpha() }
+-                                        .backdropStaticRegion(playerBackdrop)
+-                                ) {
+-                                    // Blur the cached artwork instead of the full screen on every frame.
+-                                    BlurredBackdropImage(
+-                                        model = thumbnailUrl,
+-                                        screenBlurRadiusDp = if (useDarkTheme) 150f else 100f,
+-                                        modifier = Modifier.fillMaxSize(),
+-                                    )
+-                                    Box(
+-                                        modifier = Modifier
+-                                            .fillMaxSize()
+-                                            .background(Color.Black.copy(alpha = 0.3f))
+-                                    )
+-                                }
+-                            }
+-                        }
+-                    }
+-                    PlayerBackgroundStyle.GRADIENT -> {
+-                        AnimatedContent(
+-                            targetState = gradientColors,
+-                            transitionSpec = {
+-                                fadeIn(tween(bgFadeMs, easing = SeamlessEasing))
+-                                    .togetherWith(fadeOut(tween(bgFadeMs, easing = SeamlessEasing)))
+-                            },
+-                            label = "gradientBackground"
+-                        ) { colors ->
+-                            if (colors.isNotEmpty()) {
+-                                val gradientColorStops = if (colors.size >= 3) {
+-                                    arrayOf(
+-                                        0.0f to colors[0],
+-                                        0.5f to colors[1],
+-                                        1.0f to colors[2]
+-                                    )
+-                                } else {
+-                                    arrayOf(
+-                                        0.0f to colors[0],
+-                                        0.6f to colors[0].copy(alpha = 0.7f),
+-                                        1.0f to Color.Black
+-                                    )
+-                                }
+-                                Box(
+-                                    Modifier
+-                                        .fillMaxSize()
+-                                        .graphicsLayer { alpha = backgroundAlpha() }
+-                                        .backdropStaticRegion(playerBackdrop)
+-                                        .background(Brush.verticalGradient(colorStops = gradientColorStops))
+-                                        .background(Color.Black.copy(alpha = 0.2f))
+-                                )
+-                            }
+-                        }
+-                    }
+-                    PlayerBackgroundStyle.GLOW_ANIMATED -> {
+-                        AnimatedContent(
+-                            targetState = gradientColors,
+-                            transitionSpec = {
+-                                fadeIn(tween(bgFadeMs, easing = SeamlessEasing)) togetherWith
+-                                    fadeOut(tween(bgFadeMs, easing = SeamlessEasing))
+-                            },
+-                            label = "GlowAnimatedContent"
+-                        ) { colors ->
+-                            if (colors.isNotEmpty()) {
+-                                val progress: androidx.compose.runtime.State<Float> = if (isPlaying && !state.isCollapsed) {
+-                                    val infiniteTransition =
+-                                        rememberInfiniteTransition(label = "GlowAnimation")
+-
+-                                    infiniteTransition.animateFloat(
+-                                        initialValue = 0f,
+-                                        targetValue = 1f,
+-                                        animationSpec = infiniteRepeatable(
+-                                            animation = tween(20000, easing = LinearEasing),
+-                                            repeatMode = RepeatMode.Restart
+-                                        ),
+-                                        label = "glowProgress"
+-                                    )
+-                                } else {
+-                                    remember { mutableFloatStateOf(0f) }
+-                                }
+-
+-                                Box(
+-                                    modifier = Modifier
+-                                        .fillMaxSize()
+-                                        .graphicsLayer { alpha = backgroundAlpha() }
+-                                        .drawBehind {
+-                                            val p = progress.value
+-                                            val width = size.width
+-                                            val height = size.height
+-                                            val baseColor = Color(0xFF050505)
+-
+-                                            fun rotatedColorAt(index: Int): Color {
+-                                                val size = colors.size
+-                                                val idx = index.toFloat() + p * size
+-                                                val a = kotlin.math.floor(idx).toInt() % size
+-                                                val b = (a + 1) % size
+-                                                val frac = idx - kotlin.math.floor(idx)
+-                                                return androidx.compose.ui.graphics.lerp(
+-                                                    colors.getOrElse(a) { Color.DarkGray },
+-                                                    colors.getOrElse(b) { Color.DarkGray },
+-                                                    frac
+-                                                )
+-                                            }
+-
+-                                            fun oscillate(
+-                                                min: Float,
+-                                                max: Float,
+-                                                phase: Float,
+-                                                speed: Float = 1f
+-                                            ): Float {
+-                                                val v = kotlin.math.sin(
+-                                                    2f * kotlin.math.PI.toFloat() * (p * speed + phase)
+-                                                )
+-                                                return min + (max - min) * ((v + 1f) * 0.5f)
+-                                            }
+-
+-                                            val color1 = rotatedColorAt(0)
+-                                            val color2 = rotatedColorAt(1)
+-                                            val color3 = rotatedColorAt(2)
+-                                            val color4 = rotatedColorAt(3)
+-                                            val color5 = rotatedColorAt(4)
+-                                            val color6 = rotatedColorAt(5)
+-
+-                                            val o1x = oscillate(0.0f, 1.0f, 0.00f, 1.0f)
+-                                            val o1y = oscillate(0.0f, 0.5f, 0.07f, 1.0f)
+-                                            val r1 = oscillate(0.8f, 1.6f, 0.12f, 1.0f)
+-
+-                                            val o2x = oscillate(1.0f, 0.0f, 0.2f, 1.0f)
+-                                            val o2y = oscillate(0.5f, 1.0f, 0.25f, 1.0f)
+-                                            val r2 = oscillate(0.7f, 1.5f, 0.18f, 1.0f)
+-
+-                                            val o3x = oscillate(0.2f, 0.8f, 0.33f, 1.0f)
+-                                            val o3y = oscillate(0.8f, 0.2f, 0.36f, 1.0f)
+-                                            val r3 = oscillate(0.6f, 1.4f, 0.29f, 1.0f)
+-
+-                                            val o4x = oscillate(0.3f, 0.7f, 0.44f, 1.0f)
+-                                            val o4y = oscillate(0.2f, 0.8f, 0.41f, 1.0f)
+-                                            val r4 = oscillate(0.9f, 1.7f, 0.47f, 1.0f)
+-
+-                                            val o5x = oscillate(0.4f, 0.6f, 0.55f, 1.0f)
+-                                            val o5y = oscillate(0.0f, 1.0f, 0.51f, 1.0f)
+-                                            val r5 = oscillate(0.7f, 1.5f, 0.58f, 1.0f)
+-
+-                                            val o6x = oscillate(0.0f, 1.0f, 0.66f, 1.0f)
+-                                            val o6y = oscillate(0.5f, 0.7f, 0.62f, 1.0f)
+-                                            val r6 = oscillate(0.8f, 1.8f, 0.69f, 1.0f)
+-
+-                                            val brush1 = Brush.radialGradient(
+-                                                colors = listOf(
+-                                                    color1.copy(alpha = 0.85f),
+-                                                    color1.copy(alpha = 0.5f),
+-                                                    Color.Transparent
+-                                                ),
+-                                                center = Offset(width * o1x, height * o1y),
+-                                                radius = width * r1
+-                                            )
+-                                            val brush2 = Brush.radialGradient(
+-                                                colors = listOf(
+-                                                    color2.copy(alpha = 0.8f),
+-                                                    color2.copy(alpha = 0.45f),
+-                                                    Color.Transparent
+-                                                ),
+-                                                center = Offset(width * o2x, height * o2y),
+-                                                radius = width * r2
+-                                            )
+-                                            val brush3 = Brush.radialGradient(
+-                                                colors = listOf(
+-                                                    color3.copy(alpha = 0.75f),
+-                                                    color3.copy(alpha = 0.4f),
+-                                                    Color.Transparent
+-                                                ),
+-                                                center = Offset(width * o3x, height * o3y),
+-                                                radius = width * r3
+-                                            )
+-                                            val brush4 = Brush.radialGradient(
+-                                                colors = listOf(
+-                                                    color4.copy(alpha = 0.7f),
+-                                                    color4.copy(alpha = 0.35f),
+-                                                    Color.Transparent
+-                                                ),
+-                                                center = Offset(width * o4x, height * o4y),
+-                                                radius = width * r4
+-                                            )
+-                                            val brush5 = Brush.radialGradient(
+-                                                colors = listOf(
+-                                                    color5.copy(alpha = 0.65f),
+-                                                    color5.copy(alpha = 0.3f),
+-                                                    Color.Transparent
+-                                                ),
+-                                                center = Offset(width * o5x, height * o5y),
+-                                                radius = width * r5
+-                                            )
+-                                            val brush6 = Brush.radialGradient(
+-                                                colors = listOf(
+-                                                    color6.copy(alpha = 0.6f),
+-                                                    color6.copy(alpha = 0.25f),
+-                                                    Color.Transparent
+-                                                ),
+-                                                center = Offset(width * o6x, height * o6y),
+-                                                radius = width * r6
+-                                            )
+-
+-                                            drawRect(color = baseColor)
+-                                            drawRect(brush = brush1)
+-                                            drawRect(brush = brush2)
+-                                            drawRect(brush = brush3)
+-                                            drawRect(brush = brush4)
+-                                            drawRect(brush = brush5)
+-                                            drawRect(brush = brush6)
+-                                        }
+-                                )
+-                            }
+-                        }
+-                    }
+-                    PlayerBackgroundStyle.APPLE_MUSIC -> {
+-                        AnimatedContent(
+-                            targetState = ambientMetadata?.thumbnailUrl,
+-                            transitionSpec = {
+-                                fadeIn(tween(bgFadeMs, easing = SeamlessEasing))
+-                                    .togetherWith(fadeOut(tween(bgFadeMs, easing = SeamlessEasing)))
+-                            },
+-                            label = "appleMusicBackground"
+-                        ) { thumbnailUrl ->
+-                            if (thumbnailUrl != null) {
+-                                Box(
+-                                    modifier = Modifier
+-                                        .fillMaxSize()
+-                                        .graphicsLayer { alpha = backgroundAlpha() }
+-                                        .backdropStaticRegion(playerBackdrop)
+-                                ) {
+-                                    // Squared retains its selected frost. The classic hero shares
+-                                    // Hero Bleed's artwork/video colour-matched gradient.
+-                                    if (useAppleMusicPlayer) androidx.compose.animation.Crossfade(
+-                                        targetState = videoLook?.representative ?: thumbnailUrl,
+-                                        animationSpec = tween(bgFadeMs, easing = SeamlessEasing),
+-                                        label = "appleMusicFrost",
+-                                    ) { frostModel ->
+-                                        BlurredBackdropImage(
+-                                            model = frostModel,
+-                                            screenBlurRadiusDp = 150f,
+-                                            decodeSize = 48,
+-                                            modifier = Modifier.fillMaxSize(),
+-                                        )
+-                                    }
+-                                    else NowPlayingBackground(
+-                                        artworkUrl = thumbnailUrl,
+-                                        hero = true,
+-                                        videoLook = videoLook,
+-                                        transitionMillis = maxOf(bgFadeMs, 800),
+-                                        modifier = Modifier.fillMaxSize(),
+-                                    )
+-
+-                                    // Layer 2: Clear Artwork (top 65%) with the shared foot knee 0.78:
+-                                    // opaque to 0.78, eased out by 1.0 — same seam as artist/V2 heroes.
+-                                    val clearArtworkAlpha by animateFloatAsState(
+-                                        // The lyrics and queue pages sit on the blurred background alone, as V2 shows them.
+-                                        targetValue = if (showInlineLyrics || classicPages.showing) 0f else 1f,
+-                                        animationSpec = tween(500),
+-                                        label = "clearArtworkAlpha"
+-                                    )
+-
+-                                    // Classic clear-art frame: full width, 65% of screen height.
+-                                    // Built once: heroFadeOutBrush() allocates a 26-stop gradient,
+-                                    // and drawWithContent re-runs every draw pass -- unremembered,
+-                                    // this rebuilt it every frame the hero redraws (drag, fades).
+-                                    val heroFadeBrush = remember { org.grimmoir.lunera.ui.component.heroFadeOutBrush() }
+-                                    val heroVideoFrame = remember { mutableIntStateOf(0) }
+-                                    if (!useAppleMusicPlayer) Box(
+-                                        modifier = Modifier
+-                                            .fillMaxWidth()
+-                                            .fillMaxHeight(0.65f) // Occupies top 65%
+-                                            .graphicsLayer {
+-                                                alpha = clearArtworkAlpha
+-                                                compositingStrategy = CompositingStrategy.Offscreen
+-                                            }
+-                                            .drawWithContent {
+-                                                drawContent()
+-                                                drawRect(
+-                                                    brush = heroFadeBrush,
+-                                                    blendMode = BlendMode.DstIn
+-                                                )
+-                                            }
+-                                            .heroFootLiveBlur(boxExtent = 1f, videoFrame = { heroVideoFrame.intValue })
+-                                    ) {
+-                                        AsyncImage(
+-                                            model = ImageRequest.Builder(context)
+-                                                .data(thumbnailUrl.resize(1200, 1200))
+-                                                .size(CoilSize.ORIGINAL)
+-                                                .crossfade(true)
+-                                                .build(),
+-                                            contentDescription = null,
+-                                            contentScale = ContentScale.Crop,
+-                                            modifier = Modifier.fillMaxSize()
+-                                        )
+-
+-                                        if (enableCanvas && canvasArtwork != null && backgroundVisible) {
+-                                            BackgroundVideoView(
+-                                                mediaId = ambientMetadata?.id ?: "",
+-                                                videoUrl = canvasArtwork.animated ?: canvasArtwork.videoUrl.orEmpty(),
+-                                                isPlaying = isPlaying,
+-                                                onError = {
+-                                                    if (canvasCandidateIndex < canvasCandidates.lastIndex) {
+-                                                        canvasCandidateIndex++
+-                                                    } else {
+-                                                        canvasCandidateIndex = canvasCandidates.size
+-                                                    }
+-                                                },
+-                                                onReady = {
+-                                                    CanvasArtworkPlaybackCache.put(
+-                                                        "${ambientMetadata?.id}:${canvasSource.name}",
+-                                                        canvasArtwork
+-                                                    )
+-                                                },
+-                                                modifier = Modifier.fillMaxSize(),
+-                                                loopClock = videoLoopClock,
+-                                                onFrame = { heroVideoFrame.intValue++ },
+-                                            )
+-                                        }
+-                                    }
+-                                }
+-                            }
+-                        }
+-                    }
+-                    PlayerBackgroundStyle.LIVE_MESH -> {
+-                        val shouldAnimateLiveMesh = isPlaying && !state.isCollapsed
+-                        val anchorRotation: androidx.compose.runtime.State<Float>
+-                        val fastRotation: androidx.compose.runtime.State<Float>
+-                        val slowRotation: androidx.compose.runtime.State<Float>
+-
+-                        if (shouldAnimateLiveMesh) {
+-                            val infiniteTransition = rememberInfiniteTransition(label = "liveMeshRotation")
+-
+-                            anchorRotation = infiniteTransition.animateFloat(
+-                                initialValue = 0f,
+-                                targetValue = -360f,
+-                                animationSpec = infiniteRepeatable(
+-                                    animation = tween(80000, easing = LinearEasing),
+-                                    repeatMode = RepeatMode.Restart
+-                                ),
+-                                label = "anchorRotation"
+-                            )
+-
+-                            fastRotation = infiniteTransition.animateFloat(
+-                                initialValue = 0f,
+-                                targetValue = 360f,
+-                                animationSpec = infiniteRepeatable(
+-                                    animation = tween(40000, easing = LinearEasing),
+-                                    repeatMode = RepeatMode.Restart
+-                                ),
+-                                label = "fastRotation"
+-                            )
+-
+-                            slowRotation = infiniteTransition.animateFloat(
+-                                initialValue = 0f,
+-                                targetValue = 360f,
+-                                animationSpec = infiniteRepeatable(
+-                                    animation = tween(60000, easing = LinearEasing),
+-                                    repeatMode = RepeatMode.Restart
+-                                ),
+-                                label = "slowRotation"
+-                            )
+-                        } else {
+-                            val zero = remember { mutableFloatStateOf(0f) }
+-                            anchorRotation = zero
+-                            fastRotation = zero
+-                            slowRotation = zero
+-                        }
+-
+-                        AnimatedContent(
+-                            targetState = videoLook?.representative ?: ambientMetadata?.thumbnailUrl,
+-                            transitionSpec = {
+-                                val ms = maxOf(bgFadeMs, 1500)
+-                                fadeIn(tween(ms, easing = SeamlessEasing))
+-                                    .togetherWith(fadeOut(tween(ms, easing = SeamlessEasing)))
+-                            },
+-                            label = "liveMeshBackground"
+-                        ) { thumbnailUrl ->
+-                            if (thumbnailUrl != null) {
+-                                Box(
+-                                    modifier = Modifier
+-                                        .fillMaxSize()
+-                                        .graphicsLayer { alpha = backgroundAlpha() }
+-                                        .graphicsLayer {
+-                                            // Scale up to avoid showing edges during rotation
+-                                            scaleX = 1.7f
+-                                            scaleY = 1.7f
+-                                        }
+-                                        // Single melt pass over the three baked-blur layers so the
+-                                        // rotating shapes read as mesh blobs. One pass on the
+-                                        // container, not per layer. No-op below API 31, where the
+-                                        // baked blur underneath still holds.
+-                                        .blur(32.dp)
+-                                ) {
+-                                    val matrix = remember {
+-                                        val m = ColorMatrix()
+-                                        m.setToSaturation(1.8f) // Reduced to avoid neon look
+-                                        m
+-                                    }
+-                                    val colorFilter = remember(matrix) {
+-                                        ColorFilter.colorMatrix(matrix)
+-                                    }
+-
+-                                    // Blur once at decode size, then rotate the small bitmap each frame.
+-                                    // Layer 1: The Anchor (Full Image, Counter-Clockwise)
+-                                    BlurredBackdropImage(
+-                                        model = thumbnailUrl,
+-                                        screenBlurRadiusDp = 100f,
+-                                        decodeSize = 160,
+-                                        colorFilter = colorFilter,
+-                                        modifier = Modifier
+-                                            .fillMaxSize()
+-                                            .graphicsLayer { rotationZ = anchorRotation.value },
+-                                    )
+-
+-                                    // Layer 2: Fast Rotating Crop (Top-Left)
+-                                    BlurredBackdropImage(
+-                                        model = thumbnailUrl,
+-                                        screenBlurRadiusDp = 120f,
+-                                        decodeSize = 160,
+-                                        alignment = Alignment.TopStart,
+-                                        colorFilter = colorFilter,
+-                                        modifier = Modifier
+-                                            .fillMaxSize()
+-                                            .graphicsLayer {
+-                                                rotationZ = fastRotation.value
+-                                                alpha = 0.6f
+-                                            },
+-                                    )
+-
+-                                    // Layer 3: Slow Rotating Crop (Bottom-Right)
+-                                    BlurredBackdropImage(
+-                                        model = thumbnailUrl,
+-                                        screenBlurRadiusDp = 120f,
+-                                        decodeSize = 160,
+-                                        alignment = Alignment.BottomEnd,
+-                                        colorFilter = colorFilter,
+-                                        modifier = Modifier
+-                                            .fillMaxSize()
+-                                            .graphicsLayer {
+-                                                rotationZ = slowRotation.value
+-                                                alpha = 0.5f
+-                                            },
+-                                    )
+-
+-                                    // Global dark tint to prevent neon look + vertical gradient for depth
+-                                    Box(
+-                                        modifier = Modifier
+-                                            .fillMaxSize()
+-                                            .background(Color.Black.copy(alpha = 0.2f))
+-                                    )
+-                                    Box(
+-                                        modifier = Modifier
+-                                            .fillMaxSize()
+-                                            .background(
+-                                                Brush.verticalGradient(
+-                                                    listOf(
+-                                                        Color.Transparent,
+-                                                        Color.Black.copy(alpha = 0.25f)
+-                                                    )
+-                                                )
+-                                            )
+-                                    )
+-                                }
+-                            }
+-                        }
+-                    }
+-                    PlayerBackgroundStyle.FLUID_MESH -> {
+-                        // Four colour blobs off the sleeve rather than the sleeve itself.
+-                        // No AnimatedContent wrapper: the palette crossfades its own
+-                        // colours over 1.4s, so fading two whole meshes past each other
+-                        // would be the same transition drawn twice at double the cost.
+-                        val meshPalette = rememberArtworkMeshPalette(
+-                            ambientMetadata?.thumbnailUrl,
+-                            canvasFrame = videoLook?.stitched,
+-                        )
+-                        MeshGradientBackground(
+-                            palette = meshPalette,
+-                            trackKey = ambientMetadata?.id,
+-                            transitionMillis = maxOf(bgFadeMs, 1400),
+-                            modifier = Modifier
+-                                .fillMaxSize()
+-                                .graphicsLayer { alpha = backgroundAlpha() },
+-                        )
+-                    }
+-                    PlayerBackgroundStyle.STATIC -> {
+-                        Box(
+-                            modifier = Modifier
+-                                .fillMaxSize()
+-                                .graphicsLayer { alpha = backgroundAlpha() }
+-                                .backdropStaticRegion(playerBackdrop)
+-                                .background(Color(staticColor))
+-                        )
+-                    }
+-                    PlayerBackgroundStyle.CUSTOM_GRADIENT -> {
+-                        Box(
+-                            modifier = Modifier
+-                                .fillMaxSize()
+-                                .graphicsLayer { alpha = backgroundAlpha() }
+-                                .backdropStaticRegion(playerBackdrop)
+-                                .tiltedGradient(gradientStops, gradientAngle)
+-                        )
+-                    }
+-                    PlayerBackgroundStyle.DEFAULT -> Unit
+-                }
+-
+-                // Show the app mark when the selected background needs artwork but none is available.
+-                if (ambientMetadata?.thumbnailUrl == null && !useAppleMusicPlayer &&
+-                    playerBackground !in setOf(
+-                        PlayerBackgroundStyle.STATIC,
+-                        PlayerBackgroundStyle.CUSTOM_GRADIENT,
+-                        PlayerBackgroundStyle.DEFAULT,
+-                        PlayerBackgroundStyle.GLASS,
+-                    )
+-                ) {
+-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+-                        Image(
+-                            painter = org.grimmoir.lunera.ui.component.rememberNoArtworkPainter(),
+-                            contentDescription = null,
+-                            colorFilter = ColorFilter.tint(if (useDarkTheme) Color.White else Color.Black),
+-                            modifier = Modifier.size(96.dp).alpha(0.4f),
+-                        )
+-                    }
+-                }
+-
+-
+-                // Status-bar scrim: black tint ramping from 0 at its own bottom edge
+-                // up to fully dark at the top, so the status bar icons stay legible
+-                // over bright artwork — same treatment as the app's own top bar.
+-                Box(
+-                    modifier = Modifier
+-                        .fillMaxWidth()
+-                        .align(Alignment.TopCenter)
+-                        .windowInsetsTopHeight(WindowInsets.statusBars)
+-                        .background(
+-                            Brush.verticalGradient(
+-                                colors = listOf(
+-                                    Color.Black.copy(alpha = 0.45f),
+-                                    Color.Transparent,
+-                                ),
+-                            )
+-                        )
++                Modifier.fillMaxSize().background(
++                    if (playerBackground == PlayerBackgroundStyle.STATIC) Color(staticColor)
++                    else bottomSheetBackgroundColor
+                 )
+-
++            ) {
+                 // Keep stickers above the artwork and video, but below player controls.
+                 // Use shared root coordinates so both player layouts place them consistently.
+                 // Hide them during inline lyrics to keep them from covering the text.
+@@ -1865,7 +1177,7 @@ fun BottomSheetPlayer(
                              color = TextBackgroundColor,
                              modifier =
                              Modifier
@@ -2250,7 +3207,7 @@ index c4431e5..95ce9f7 100644
                                  .combinedClickable(
                                      enabled = true,
                                      indication = null,
-@@ -1913,7 +1913,7 @@ fun BottomSheetPlayer(
+@@ -1913,7 +1225,7 @@ fun BottomSheetPlayer(
                                  modifier = Modifier
                                      .auxiliaryBoundsMorph("artist", inOverlay = false)
                                      .fillMaxWidth()
@@ -2259,6 +3216,58 @@ index c4431e5..95ce9f7 100644
                                      .padding(end = 12.dp)
                                      .flamingoChrome(additiveChrome)
                                      .graphicsLayer { if (additiveChrome) alpha = AdditiveChromeContentAlpha }
+@@ -2505,49 +1817,11 @@ fun BottomSheetPlayer(
+                                     verticalAlignment = Alignment.CenterVertically,
+                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                 ) {
+-                                    // An infiniteRepeatable never finishes, so this decorative
+-                                    // sweep kept awaiting a frame for as long as the player was
+-                                    // on screen — the whole app redrew every vsync, paused
+-                                    // included. Spin it only while something is actually playing.
+-                                    val animatedRotation = if (isPlaying && !state.isCollapsed) {
+-                                        val infiniteTransition =
+-                                            rememberInfiniteTransition(label = "QualityIconTransition")
+-                                        infiniteTransition.animateFloat(
+-                                            initialValue = 0f,
+-                                            targetValue = 360f,
+-                                            animationSpec = infiniteRepeatable(
+-                                                animation = tween(2000, easing = LinearEasing),
+-                                                repeatMode = RepeatMode.Restart
+-                                            ),
+-                                            label = "QualityIconRotation"
+-                                        )
+-                                    } else {
+-                                        remember { mutableFloatStateOf(0f) }
+-                                    }
+-
+-                                    val iconBrush = Brush.sweepGradient(
+-                                        colors = listOf(
+-                                            Color.Transparent,
+-                                            TextBackgroundColor.copy(alpha = 1.0f),
+-                                            Color.Transparent
+-                                        )
+-                                    )
+-
+                                     Icon(
+                                         painter = painterResource(R.drawable.stream_old_player),
+                                         contentDescription = null,
+-                                        tint = Color.Unspecified,
+-                                        modifier = Modifier
+-                                            .size(12.dp)
+-                                            .graphicsLayer(alpha = 0.99f)
+-                                            .drawWithCache {
+-                                                onDrawWithContent {
+-                                                    drawContent()
+-                                                    rotate(animatedRotation.value) {
+-                                                        drawRect(iconBrush, blendMode = BlendMode.SrcIn)
+-                                                    }
+-                                                }
+-                                            }
++                                        tint = TextBackgroundColor,
++                                        modifier = Modifier.size(12.dp),
+                                     )
+                                     Text(
+                                         text = run {
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/PlayerAuxiliaryPages.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/PlayerAuxiliaryPages.kt
 index 5f22ea5..20d05bb 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/PlayerAuxiliaryPages.kt
@@ -2761,6 +3770,42 @@ index bef22c5..0422a76 100644
      }
  }
  
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/TrackChoreography.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/TrackChoreography.kt
+index cda07c2..62decf8 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/TrackChoreography.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/TrackChoreography.kt
+@@ -39,29 +39,6 @@ internal const val STAGE_AMBIENT_MS = 360L
+ 
+ @Composable
+ fun rememberTrackChoreography(metadata: MediaMetadata?): TrackChoreography {
+-    val artwork = remember { mutableStateOf(metadata) }
+-    val text = remember { mutableStateOf(metadata) }
+-    val detail = remember { mutableStateOf(metadata) }
+-    val ambient = remember { mutableStateOf(metadata) }
+-    LaunchedEffect(metadata) {
+-        val sameTrack = ambient.value?.id == metadata?.id
+-        if (sameTrack || ambient.value == null || metadata == null) {
+-            artwork.value = metadata
+-            text.value = metadata
+-            detail.value = metadata
+-            ambient.value = metadata
+-            return@LaunchedEffect
+-        }
+-        // Cancelled by the next skip: rapid skips jump every stage straight to the newest
+-        // track on the next run instead of replaying the ladder for each one in between.
+-        delay(STAGE_ARTWORK_MS)
+-        artwork.value = metadata
+-        delay(STAGE_TEXT_MS - STAGE_ARTWORK_MS)
+-        text.value = metadata
+-        delay(STAGE_DETAIL_MS - STAGE_TEXT_MS)
+-        detail.value = metadata
+-        delay(STAGE_AMBIENT_MS - STAGE_DETAIL_MS)
+-        ambient.value = metadata
+-    }
+-    return remember { TrackChoreography(artwork, text, detail, ambient) }
++    val current = androidx.compose.runtime.rememberUpdatedState(metadata)
++    return remember { TrackChoreography(current, current, current, current) }
+ }
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/TransportAnimations.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/TransportAnimations.kt
 index 0e0a8cb..3d7e7b0 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/TransportAnimations.kt
@@ -3001,10 +4046,10 @@ index df39b77..6232430 100644
  import dagger.hilt.android.qualifiers.ApplicationContext
  import kotlinx.coroutines.CancellationException
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/library/LocalSongsScreen.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/library/LocalSongsScreen.kt
-index 300a1aa..926fb85 100644
+index 8ad6cc1..8f19845 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/library/LocalSongsScreen.kt
 +++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/library/LocalSongsScreen.kt
-@@ -165,10 +165,6 @@ fun LocalSongsScreen(
+@@ -165,14 +165,8 @@ fun LocalSongsScreen(
          }
      }
  
@@ -3014,39 +4059,83 @@ index 300a1aa..926fb85 100644
 -    }
      val lazyListState = rememberLazyListState()
      val scope = rememberCoroutineScope()
-     val pulse = remember { Animatable(0f) }
-@@ -219,7 +215,7 @@ fun LocalSongsScreen(
-             focusedId = target?.songId
-             pulse.snapTo(1f)
-             delay(550)
+-    val pulse = remember { Animatable(0f) }
+-    var focusedId by remember { mutableStateOf<String?>(null) }
+     var focusJob by remember { mutableStateOf<Job?>(null) }
+     val folders by viewModel.folders.collectAsStateWithLifecycle()
+     val songIds = remember(visibleSongs) { visibleSongs.map { it.id } }
+@@ -181,9 +175,7 @@ fun LocalSongsScreen(
+         val id = mediaMetadata?.id ?: lastPlayed
+         if (!detail && target == null && id != null) folders.firstOrNull { id in it.songIds } else null
+     }
+-    val highlightColor = AppTheme.colorScheme.primary
+ 
+-    val hazeState = remember { HazeState() }
+     val pageInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
+     val sideInset = pageInsets.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current)
+ 
+@@ -217,11 +209,6 @@ fun LocalSongsScreen(
+         val row = (target?.rowIndex ?: return@LaunchedEffect) + if (detail) 1 else 0
+         lazyListState.scrollToItem(row, -((lazyListState.layoutInfo.viewportEndOffset - lazyListState.layoutInfo.beforeContentPadding).coerceAtLeast(0) / 4))
+         if (opening) {
+-            focusedId = target?.songId
+-            pulse.snapTo(1f)
+-            delay(550)
 -            pulse.animateTo(0f)
-+            pulse.snapTo(0f)
-             focusedId = null
+-            focusedId = null
              opening = false
          }
-@@ -232,7 +228,7 @@ fun LocalSongsScreen(
-     Box(modifier = Modifier.fillMaxSize().background(if (org.grimmoir.lunera.ui.component.hasCustomHomeBackground()) androidx.compose.ui.graphics.Color.Transparent else AppTheme.colorScheme.background)) {
-         LazyColumn(
-             state = lazyListState,
--            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = listAlpha.value }.hazeSource(hazeState),
-+            modifier = Modifier.fillMaxSize(),
-             contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                 start = sideInset,
-                 top = top + if (finding) 60.dp else 0.dp,
-@@ -420,11 +416,11 @@ fun LocalSongsScreen(
-                         if (kotlin.math.abs(lazyListState.firstVisibleItemIndex - position.rowIndex) > 12) {
-                             lazyListState.scrollToItem((position.rowIndex - 2).coerceAtLeast(0))
-                         }
--                        lazyListState.animateScrollToItem(position.rowIndex)
-+                        lazyListState.scrollToItem(position.rowIndex)
-                         focusedId = position.songId
-                         pulse.snapTo(1f)
-                         delay(120)
--                        pulse.animateTo(0f, tween(600))
-+                        pulse.snapTo(0f)
-                         focusedId = null
-                     }
+     }
+@@ -244,20 +231,13 @@ fun LocalSongsScreen(
+         } else if (position != null) {
+             focusJob?.cancel()
+             focusJob = scope.launch {
+-                pulse.snapTo(0f)
+-                focusedId = null
+                 if (kotlin.math.abs(lazyListState.firstVisibleItemIndex - position.rowIndex) > 12) {
+                     lazyListState.scrollToItem((position.rowIndex - 2).coerceAtLeast(0))
                  }
+                 val headerPx = if (detail) with(lazyListState.layoutInfo) {
+                     visibleItemsInfo.firstOrNull { it.key == "collection_controls" }?.size
+                 } ?: 0 else 0
+-                lazyListState.animateScrollToItem(position.rowIndex + (if (detail) 1 else 0), -headerPx)
+-                focusedId = position.songId
+-                pulse.snapTo(1f)
+-                delay(120)
+-                pulse.animateTo(0f, tween(600))
+-                focusedId = null
++                lazyListState.scrollToItem(position.rowIndex + (if (detail) 1 else 0), -headerPx)
+             }
+         }
+     }
+@@ -315,7 +295,7 @@ fun LocalSongsScreen(
+             LazyColumn(
+                 state = if (finding) resultState else lazyListState,
+                 overscrollEffect = null,
+-                modifier = Modifier.fillMaxWidth().weight(1f).graphicsLayer { alpha = listAlpha.value }.hazeSource(hazeState),
++                modifier = Modifier.fillMaxWidth().weight(1f),
+             ) {
+                 item(key = "header", contentType = "header") {
+                     Column(Modifier.fillMaxWidth().padding(horizontal = AppleTokens.Gutter)) {
+@@ -412,10 +392,6 @@ fun LocalSongsScreen(
+                             .fillMaxWidth()
+                             // Keep the final menus reachable when the list cannot scroll any farther.
+                             .padding(end = if (!finding && index >= displayed.size - 3) 72.dp else 0.dp)
+-                            .drawWithContent {
+-                                drawContent()
+-                                if (focusedId == song.id) drawRoundRect(highlightColor.copy(alpha = 0.28f * pulse.value), cornerRadius = CornerRadius(14.dp.toPx()))
+-                            }
+                             .bounceClick {
+                                 if (finding) keyboard?.hide()
+                                 if (song.id == mediaMetadata?.id && AllSongsPolicy.sameQueue(songIds, playerConnection.player.mediaItemCount) {
+@@ -451,7 +427,6 @@ fun LocalSongsScreen(
+             lazyListState = lazyListState,
+             icon = R.drawable.shuffle,
+             onClick = { shuffleSongs() },
+-            hazeState = hazeState,
+             onFocusClick = { focusSong() },
+             focusEnabled = target != null || hiddenFolder != null,
+         )
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/library/apple/AppleLibrarySubscreens.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/library/apple/AppleLibrarySubscreens.kt
 index 8c1c98e..d67f49c 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/library/apple/AppleLibrarySubscreens.kt
@@ -3086,6 +4175,74 @@ index 53cbade..9513187 100644
                  org.grimmoir.lunera.ui.component.ArtworkMeshBackground(bgTopUrl, paused = { state.isScrollInProgress }, appearance = appearance)
              LazyColumn(
                  state = state,
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/AppearanceSettings.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/AppearanceSettings.kt
+index 29136a2..9f31d53 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/AppearanceSettings.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/AppearanceSettings.kt
+@@ -90,21 +90,8 @@ fun ColumnScope.LyricsAnimationSheetContent() {
+     val (position, onPositionChange) = rememberEnumPreference(LyricsTextPositionKey, defaultValue = LyricsPosition.LEFT)
+     val (autoScroll, onAutoScrollChange) = rememberPreference(LyricsScrollKey, defaultValue = true)
+     val (swipeToChange, onSwipeToChangeChange) = rememberPreference(SwipeLyricsKey, defaultValue = false)
+-    val animation = androidx.compose.animation.core.rememberInfiniteTransition(label = "lyrics sample")
+-    val progress by animation.animateFloat(
+-        initialValue = 0.18f,
+-        targetValue = 0.82f,
+-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+-            animation = androidx.compose.animation.core.tween(1900),
+-            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+-        ),
+-        label = "sample lyric progress",
+-    )
+-    val selectedColor by androidx.compose.animation.animateColorAsState(
+-        targetValue = IosTheme.tint,
+-        animationSpec = androidx.compose.animation.core.tween(220),
+-        label = "lyrics style accent",
+-    )
++    val progress = 1f
++    val selectedColor = IosTheme.tint
+ 
+     val align = when (position) {
+         LyricsPosition.LEFT -> androidx.compose.ui.text.style.TextAlign.Start
+@@ -138,25 +125,7 @@ fun ColumnScope.LyricsAnimationSheetContent() {
+             val lyricsTrack by remember(lyricsConnection) {
+                 lyricsConnection?.mediaMetadata ?: kotlinx.coroutines.flow.MutableStateFlow(null)
+             }.collectAsStateWithLifecycle()
+-            val lyricsPlaying by remember(lyricsConnection) {
+-                lyricsConnection?.isPlaying ?: kotlinx.coroutines.flow.MutableStateFlow(false)
+-            }.collectAsStateWithLifecycle()
+-            // Paused or not, the preview keeps singing: a clock carries on from where the song
+-            // stopped and loops at its end, so every style can be watched moving.
+-            var pausedClock by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+-            LaunchedEffect(lyricsPlaying, lyricsTrack?.id) {
+-                if (lyricsPlaying || lyricsConnection == null) return@LaunchedEffect
+-                val from = lyricsConnection.player.currentPosition.coerceAtLeast(0L)
+-                val length = ((lyricsTrack?.duration ?: 0) * 1000L).coerceAtLeast(30_000L)
+-                val startedAt = System.currentTimeMillis()
+-                while (true) {
+-                    androidx.compose.runtime.withFrameMillis { }
+-                    pausedClock = (from + System.currentTimeMillis() - startedAt) % length
+-                }
+-            }
+-            val previewClock: () -> Long = {
+-                if (lyricsPlaying) lyricsConnection?.player?.currentPosition ?: 0L else pausedClock
+-            }
++            val previewClock: () -> Long = { lyricsConnection?.player?.currentPosition ?: 0L }
+             if (lyricsConnection != null && lyricsTrack != null) {
+                 Box(
+                     Modifier
+@@ -164,11 +133,7 @@ fun ColumnScope.LyricsAnimationSheetContent() {
+                         .height(360.dp)
+                         .clip(ContinuousRoundedRectangle(24.dp)),
+                 ) {
+-                    org.grimmoir.lunera.ui.player.NowPlayingBackground(
+-                        artworkUrl = lyricsTrack?.thumbnailUrl,
+-                        hero = false,
+-                        modifier = Modifier.fillMaxSize(),
+-                    )
++                    Box(Modifier.fillMaxSize().background(Color.Black))
+                     org.grimmoir.lunera.ui.player.InlineLyricsView(
+                         mediaMetadata = lyricsTrack,
+                         showLyrics = true,
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/BackupPage.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/BackupPage.kt
 index d76259d..5e01f15 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/BackupPage.kt
@@ -3100,26 +4257,47 @@ index d76259d..5e01f15 100644
  import kotlinx.coroutines.flow.first
  import org.grimmoir.lunera.LocalDatabase
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/HomeBackgroundSettings.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/HomeBackgroundSettings.kt
-index 5554b28..7759f0b 100644
+index 5554b28..27f7e52 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/HomeBackgroundSettings.kt
 +++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/HomeBackgroundSettings.kt
-@@ -153,7 +153,6 @@ fun HomeBackgroundControls() {
+@@ -151,14 +151,13 @@ fun HomeBackgroundControls() {
+ 
+     val (enabled, onEnabledChange) = rememberPreference(HomeBackgroundEnabledKey, defaultValue = false)
      val (path, onPathChange) = rememberPreference(HomeBackgroundPathKey, defaultValue = "")
-     val (blur, onBlurChange) = rememberPreference(HomeBackgroundBlurKey, defaultValue = 48f)
+-    val (blur, onBlurChange) = rememberPreference(HomeBackgroundBlurKey, defaultValue = 48f)
++
      val (dim, onDimChange) = rememberPreference(HomeBackgroundDimKey, defaultValue = 0.4f)
 -    val (animate, onAnimateChange) = rememberPreference(HomeBackgroundAnimateKey, defaultValue = false)
      val (isVideo, onIsVideoChange) = rememberPreference(HomeBackgroundIsVideoKey, defaultValue = false)
      val (quality, onQualityChange) = rememberPreference(HomeBackgroundQualityKey, defaultValue = 1f)
      val (targetWidth, targetHeight) = rememberHomeBackgroundTargetSize(quality)
-@@ -258,7 +257,7 @@ fun HomeBackgroundControls() {
+ 
+-    var showBlurDialog by rememberSaveable { mutableStateOf(false) }
++
+     var showDimDialog by rememberSaveable { mutableStateOf(false) }
+     var showQualityDialog by rememberSaveable { mutableStateOf(false) }
+     val originalKey = remember { androidx.datastore.preferences.core.stringPreferencesKey("lunera_background_original") }
+@@ -258,9 +257,9 @@ fun HomeBackgroundControls() {
                  .background(AppTheme.colorScheme.surfaceContainerHighest),
          ) {
              if (path.isNotEmpty() && isVideo) {
 -                HomeVideoBackground(path = path, blur = blur, dim = .56f + .44f * dim.coerceIn(0f, 1f))
 +                Text("Choose a still image for Lite")
              } else if (path.isNotEmpty()) {
-                 // This preview uses a live blur; HomeImageBackground uses a cached blur.
+-                // This preview uses a live blur; HomeImageBackground uses a cached blur.
++
                  val frame = rememberMotionFrame()
+                 val previewRequest = remember(path) {
+                     ImageRequest.Builder(context)
+@@ -275,7 +274,7 @@ fun HomeBackgroundControls() {
+                     modifier = Modifier
+                         .fillMaxSize()
+                         .then(if (path.endsWith(".gif", true) && frame != null) Modifier.graphicsLayer { frameMedia(frame, 1f, 1f) } else Modifier)
+-                        .then(if (blur > 0f) Modifier.blur(blur.dp) else Modifier),
++                        .then(Modifier),
+                 )
+                 Box(
+                     modifier = Modifier
 @@ -315,7 +314,7 @@ fun HomeBackgroundControls() {
                  ),
                  IosSettingsItem(
@@ -3129,7 +4307,7 @@ index 5554b28..7759f0b 100644
                      description = {
                          Text(
                              when {
-@@ -327,7 +326,7 @@ fun HomeBackgroundControls() {
+@@ -327,15 +326,11 @@ fun HomeBackgroundControls() {
                      },
                      onClick = {
                          pickLauncher.launch(
@@ -3138,7 +4316,16 @@ index 5554b28..7759f0b 100644
                          )
                      }
                  ),
-@@ -347,18 +346,6 @@ fun HomeBackgroundControls() {
+-                IosSettingsItem(
+-                    icon = painterResource(R.drawable.sliders),
+-                    title = { Text(stringResource(R.string.home_background_blur)) },
+-                    onClick = { showBlurDialog = true }
+-                ),
++
+                 IosSettingsItem(
+                     icon = painterResource(R.drawable.tune),
+                     title = { Text(stringResource(R.string.home_background_dim)) },
+@@ -347,18 +342,6 @@ fun HomeBackgroundControls() {
                      description = { Text(stringResource(R.string.home_background_quality_desc)) },
                      onClick = { showQualityDialog = true }
                  ),
@@ -3157,6 +4344,40 @@ index 5554b28..7759f0b 100644
                  IosSettingsItem(
                      icon = painterResource(R.drawable.delete),
                      title = { Text(stringResource(R.string.home_background_remove)) },
+@@ -389,7 +372,7 @@ fun HomeBackgroundControls() {
+         )
+         IosSettingsGroup(
+             title = stringResource(R.string.library_background),
+-            items = LibraryBackgroundMode.entries.map { mode ->
++            items = LibraryBackgroundMode.entries.filterNot { it == LibraryBackgroundMode.THUMBNAIL_BLUR }.map { mode ->
+                 IosSettingsItem(
+                     icon = painterResource(
+                         when (mode) {
+@@ -422,24 +405,6 @@ fun HomeBackgroundControls() {
+         Spacer(modifier = Modifier.height(16.dp))
+     }
+ 
+-    if (showBlurDialog) {
+-        var tempValue by remember { mutableFloatStateOf(blur) }
+-        DefaultDialog(
+-            onDismiss = { tempValue = blur; showBlurDialog = false },
+-            buttons = {
+-                TextButton(onClick = { tempValue = 48f }) { Text(stringResource(R.string.reset)) }
+-                Spacer(modifier = Modifier.weight(1f))
+-                TextButton(onClick = { tempValue = blur; showBlurDialog = false }) { Text(stringResource(android.R.string.cancel)) }
+-                TextButton(onClick = { onBlurChange(tempValue); showBlurDialog = false }) { Text(stringResource(android.R.string.ok)) }
+-            }
+-        ) {
+-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
+-                Text(text = stringResource(R.string.home_background_blur), style = AppTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 16.dp))
+-                Text(text = "%.0f".format(tempValue), style = AppTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 16.dp))
+-                Slider(value = tempValue, onValueChange = { tempValue = it }, valueRange = 0f..100f, modifier = Modifier.fillMaxWidth())
+-            }
+-        }
+-    }
+ 
+     if (showDimDialog) {
+         var tempValue by remember { mutableFloatStateOf(dim) }
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/MusicFolderPicker.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/MusicFolderPicker.kt
 index f2eda15..6a5fc21 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/MusicFolderPicker.kt
@@ -3170,6 +4391,32 @@ index f2eda15..6a5fc21 100644
          else {
              val root = StorageLabels.canonical(grant.uri)
              StorageLabels.volume(root).let { volume ->
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/PlayerDesignSheet.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/PlayerDesignSheet.kt
+index 84a828e..8a0dcb3 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/PlayerDesignSheet.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/PlayerDesignSheet.kt
+@@ -431,7 +431,7 @@ private fun BackgroundPicker(
+     spec: PlayerLookSpec,
+     onPick: (PlayerBackgroundStyle) -> Unit,
+ ) {
+-    val styles = PlayerBackgroundStyle.entries
++    val styles = listOf(PlayerBackgroundStyle.DEFAULT, PlayerBackgroundStyle.STATIC)
+         .filter { (it != PlayerBackgroundStyle.BLUR && it != PlayerBackgroundStyle.GLASS) || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }
+         .filter { it != PlayerBackgroundStyle.APPLE_MUSIC || design == PlayerDesign.APPLE_MUSIC_V2 }
+     val listState = rememberLazyListState(initialFirstVisibleItemIndex = styles.indexOf(current).coerceAtLeast(0))
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/PlayerThemeScreen.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/PlayerThemeScreen.kt
+index d552d8d..1c861d1 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/PlayerThemeScreen.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/PlayerThemeScreen.kt
+@@ -292,7 +292,7 @@ fun PlayerThemeScreen(
+             Column {
+                 SectionTitle(stringResource(R.string.player_background_style))
+                 PresetRow {
+-                    PlayerBackgroundStyle.entries.filter {
++                    listOf(PlayerBackgroundStyle.DEFAULT, PlayerBackgroundStyle.STATIC).filter {
+                         (it != PlayerBackgroundStyle.BLUR && it != PlayerBackgroundStyle.GLASS) || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                     }.forEach { style ->
+                         val disabledByV17 = v17Active && style == PlayerBackgroundStyle.APPLE_MUSIC
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/SettingsHubs.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/SettingsHubs.kt
 index 1f521c4..a9c1391 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/SettingsHubs.kt
@@ -3230,6 +4477,38 @@ index 6c3c8ee..1fae038 100644
          val effect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
              VibrationEffect.createPredefined(if (strong) VibrationEffect.EFFECT_HEAVY_CLICK else VibrationEffect.EFFECT_TICK)
          } else {
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/theme/Theme.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/theme/Theme.kt
+index a0c893d..386a3c5 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/theme/Theme.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/theme/Theme.kt
+@@ -109,7 +109,7 @@ fun LuneraTheme(
+                 colorScheme = colorScheme,
+                 typography = remember(appFont) { iosMaterialTypography(appFont) },
+                 shapes = AppShapes,
+-                content = content
++                content = { LiteSurface(content) }
+             )
+         }
+     }
+@@ -332,3 +332,18 @@ val ColorSaver = object : Saver<Color, Int> {
+     override fun restore(value: Int): Color = Color(value)
+     override fun SaverScope.save(value: Color): Int = value.toArgb()
+ }
++
++@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
++@Composable
++private fun LiteSurface(content: @Composable () -> Unit) {
++    val system = androidx.compose.ui.platform.LocalDensity.current
++    val compact = remember(system) {
++        androidx.compose.ui.unit.Density(system.density * 0.86f, system.fontScale)
++    }
++    androidx.compose.runtime.CompositionLocalProvider(
++        androidx.compose.ui.platform.LocalDensity provides compact,
++        androidx.compose.material3.LocalRippleConfiguration provides null,
++        androidx.compose.foundation.LocalOverscrollFactory provides null,
++        content = content,
++    )
++}
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/theme/colorengine/ColorEngine.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/theme/colorengine/ColorEngine.kt
 index 382b20b..3f22a62 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/theme/colorengine/ColorEngine.kt
@@ -3485,6 +4764,32 @@ index 939b962..9f43847 100644
 -        .then(if (visible) Modifier.basicMarquee() else Modifier)
 -}
 +fun Modifier.marqueeWhenVisible(): Modifier = this
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/utils/DataStore.kt b/app/src/main/kotlin/org/grimmoir/lunera/utils/DataStore.kt
+index 8115aa7..7a97ccb 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/utils/DataStore.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/utils/DataStore.kt
+@@ -142,7 +142,20 @@ inline fun <reified T : Enum<T>> rememberEnumPreference(
+     return remember(store, key, coroutineScope, state) {
+         object : MutableState<T> {
+             override var value: T
+-                get() = state.value
++                get() {
++                    val saved = state.value
++                    // Old installs and imported presets can still request animated backdrops.
++                    @Suppress("UNCHECKED_CAST")
++                    return when (saved) {
++                        is org.grimmoir.lunera.constants.PlayerBackgroundStyle ->
++                            if (saved == org.grimmoir.lunera.constants.PlayerBackgroundStyle.STATIC &&
++                                key == org.grimmoir.lunera.constants.PlayerBackgroundStyleKey) saved
++                            else org.grimmoir.lunera.constants.PlayerBackgroundStyle.DEFAULT as T
++                        org.grimmoir.lunera.constants.LibraryBackgroundMode.THUMBNAIL_BLUR ->
++                            org.grimmoir.lunera.constants.LibraryBackgroundMode.PLAIN as T
++                        else -> saved
++                    }
++                }
+                 set(value) {
+                     coroutineScope.launch {
+                         store.edit {
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/utils/LiteUpgrade.kt b/app/src/main/kotlin/org/grimmoir/lunera/utils/LiteUpgrade.kt
 new file mode 100644
 index 0000000..3ed9b37
@@ -4073,20 +5378,19 @@ index d29bbdb..a5b8031 100644
          sourceCompatibility = JavaVersion.VERSION_21
          targetCompatibility = JavaVersion.VERSION_21
 diff --git a/changelog.json b/changelog.json
-index eef507e..c2ce738 100644
+index 33a2cc3..2424279 100644
 --- a/changelog.json
 +++ b/changelog.json
-@@ -1,8 +1,9 @@
+@@ -1,8 +1,8 @@
  {
--  "description": "Lunera 2.1.10.2 · Update dialogs",
-+  "description": "Lunera Lite 1.0.0 · Lower background load",
+-  "description": "Lunera 2.1.10.3 · Corrected preview (20116)",
++  "description": "Lunera Lite 1.0.0 · Compact layout",
    "image": "",
    "changelog": [
--    {"title":"Fixed","items":["What’s new waits for the logo to finish and leaves space on both sides of the screen."]},
--    {"title":"Improved","items":["If Android keeps Lunera closed after an in-app update, tap the quiet notification to reopen it."]}
-+    {"title":"Library and player","items":["Removed tab and sheet transitions, symbol bounce, overscroll stretch and extra backdrop capture.","The expanded player is created when opened. Artwork uses a smaller memory budget."]},
-+    {"title":"Background work","items":["Full-library scans no longer run on a timer or on unrelated file changes. Open the library to refresh.","Automatic GitHub checks run every six hours when connected. Check manually any time in Software Update."]},
-+    {"title":"Audio","items":["Reduced local playback buffering and removed extra DJ and streaming analysis processors."]}
+-    {"title":"Library","items":["Focus and Shuffle float above the player again. Navigation folds as you scroll.","Search shows all matches. Close it to return to your place."]},
+-    {"title":"Folders in All Songs","items":["Tap Done at the bottom to apply folder choices without leaving the screen or restarting Lunera."]}
++    {"title":"Library","items":["Updated to Lunera 2.1.10.3 search and folder controls. Compact spacing and type keep more of the library visible."]},
++    {"title":"Player","items":["The player uses a plain background or a solid color. Track information changes immediately. Custom home photos remain available without blur."]}
    ]
  }
 diff --git a/feature/updates/src/main/kotlin/org/grimmoir/lunera/core/updater/InstallPolicy.kt b/feature/updates/src/main/kotlin/org/grimmoir/lunera/core/updater/InstallPolicy.kt
@@ -4214,17 +5518,17 @@ index 3b286f0..a4d0c8c 100644
  
      compileOptions {
 diff --git a/version.properties b/version.properties
-index e35c614..2fd8c75 100644
+index c325c57..356d1b5 100644
 --- a/version.properties
 +++ b/version.properties
 @@ -1,5 +1,5 @@
 -VERSION_MAJOR=2
 -VERSION_MINOR=1
 -VERSION_PATCH=10
--VERSION_REVISION=2
--VERSION_CODE=20113
+-VERSION_REVISION=3
+-VERSION_CODE=20116
 +VERSION_MAJOR=1
 +VERSION_MINOR=0
 +VERSION_PATCH=0
 +VERSION_REVISION=0
-+VERSION_CODE=9
++VERSION_CODE=10

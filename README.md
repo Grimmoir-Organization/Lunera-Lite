@@ -1,14 +1,14 @@
 # Lunera Lite 1.0.0
 
-Lunera Lite is an Android 6+ compatibility build of [Lunera 2.1.10.2](https://github.com/Grimmoir-Organization/Lunera/tree/805ddae20f9175be77ec4eb01c6fec369e03e9fe). It uses the same Compose screens and resources. The earlier separate Java layouts are retired. The Android application ID remains `org.grimmoir.luneralite`. This preview uses internal version code 9.
+Lunera Lite is an Android 6+ compatibility build of [Lunera 2.1.10.3](https://github.com/Grimmoir-Organization/Lunera/tree/0b0945efb1b36f261752efa123239ebd96418c1c). It uses the same Compose screens and resources. The earlier separate Java layouts are retired. The Android application ID remains `org.grimmoir.luneralite`. Stable build 10 uses a compact layout and a flat player background.
 
 ## Updating Lite
 
-From build 8, turn on Include pre-releases under Settings → Software Update, then tap Check for updates. If using build 7, install this signed APK manually once. Build 7 does not discover higher builds of the same version. Do not uninstall or clear app data.
+On builds 8 and 9, open Settings → Software Update and tap Check for updates. If using build 7, install this signed APK manually once. Build 7 does not discover higher builds of the same version. Do not uninstall or clear app data.
 
-Settings → Software Update includes manual checks, automatic checks, notifications and a pre-release switch. This preview enables pre-releases by default. Lite checks [its own GitHub releases](https://github.com/Grimmoir-Organization/Lunera-Lite/releases) every six hours when connected. Android may defer scheduled checks to conserve battery. Later snoozes the current offer for 24 hours. Music playback works offline.
+Settings → Software Update includes manual checks, automatic checks, notifications and a pre-release switch. New installs check stable releases by default. Lite checks [its own GitHub releases](https://github.com/Grimmoir-Organization/Lunera-Lite/releases) every six hours when connected. Android may defer scheduled checks to conserve battery. Later snoozes the current offer for 24 hours. Music playback works offline.
 
-Tags such as `v1.0.0-build.9` compare by version first, then by numeric Android build code. Attach a universal `Lunera-Lite-*.apk` and optionally `changelog.json`. Lite checks the package, signing certificate, increasing version code and matching release identity before handing the APK to Android for installation.
+Tags such as `v1.0.0-build.10` compare by version first, then by numeric Android build code. Attach a universal `Lunera-Lite-*.apk` and optionally `changelog.json`. Lite checks the package, signing certificate, increasing version code and matching release identity before handing the APK to Android for installation.
 
 ## Moving from build 6 or earlier
 
@@ -28,11 +28,11 @@ Lite attempts to match favourites and playlists by local MediaStore ID during sc
 
 - The library listens for audio changes. Opening the app can refresh the library after 15 minutes. Changes to unrelated files no longer trigger a scan. A scan already in progress may finish after Home is pressed. A new scan requested while the app is hidden waits for its return.
 - A paused, unbound player becomes eligible for shutdown after one minute. Background playback continues while playing. The local playback buffer targets 4 to 10 seconds. The audio chain skips BPM analysis, streaming stall detection and automatic DJ processing.
-- Lite omits tab and screen transitions, list stretch, press bounce, album and icon transitions, and scrolling titles. The full player leaves composition when collapsed. Status-bar gradients and the existing photo background stay available. Artwork memory cache is limited to 8% of the heap or 16 MiB, whichever is smaller, and 5.5% on devices flagged as low RAM.
+- Lite omits tab and screen transitions, list stretch, press bounce, album and icon transitions, and scrolling titles. The full player leaves composition when collapsed. Custom home photos are decoded at a target of 540 × 960 without a blur pass. Artwork memory cache is limited to 8% of the heap or 16 MiB, whichever is smaller, and 5.5% on devices flagged as low RAM.
 
 ## Lower rendering overhead
 
-Lite skips the animated logo and keeps album covers, mesh backgrounds and playing indicators stationary. The Compose motion policy applies only to this app. Progress updates are less frequent and artwork has a smaller cache budget. Choose a still image under Settings → Appearance → Themes & colors. Animated GIF and video backgrounds are disabled. Existing video files are left alone.
+Lite skips the animated logo and uses theme or solid player backgrounds and static playing indicators. The Compose motion policy applies only to this app. Progress updates are less frequent and artwork has a smaller cache budget. Choose a still image under Settings → Appearance → Themes & colors. Animated GIF and video backgrounds are disabled. Existing video files are left alone.
 
 Japanese titles and original lyric lines still display. The optional Kuromoji dictionary for converting Japanese lyrics into Latin characters is excluded.
 

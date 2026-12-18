@@ -16,11 +16,21 @@ measure() {
     adb shell dumpsys meminfo "$pid" | grep -E 'TOTAL|Graphics:' || true
     adb shell dumpsys gfxinfo "$PKG" | grep -E 'Total frames rendered:|Janky frames:' || true
 }
+# Stop the ticking playback clock before reading the API 23 accessibility
+# tree. Verify both media key events outside the measured intervals.
+pause_for_dump() {
+    measure player
+    adb shell input keyevent 127
+    sleep 2
+    adb shell dumpsys media_session | grep 'PlaybackState.*state=2'
+}
 # Use the same steps, media file and emulator for each clean install.
-sed -n '/^adb push /,$p' tests/check.sh |sed -e 's/^shot \([a-z]*\)$/echo "Screen \1"/' -e '/^echo "Screen library"/a measure library' -e '/^echo "Screen mini"/a measure mini' -e '/^echo "Screen player"/a measure player' >/tmp/sample.sh
+sed -n '/^adb push /,$p' tests/check.sh |sed -e 's/^shot \([a-z]*\)$/echo "Screen \1"/' -e '/^echo "Screen library"/a measure library' -e '/^echo "Screen mini"/a measure mini' -e '/^echo "Screen player"/a pause_for_dump' >/tmp/sample.sh
 for version in old app; do
     adb install -g "$version.apk"
     source /tmp/sample.sh
+    adb shell input keyevent 126
+    sleep 2
     adb shell dumpsys media_session | grep 'PlaybackState.*state=3'
     adb shell input keyevent 3
     sleep 4

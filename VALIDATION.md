@@ -1,29 +1,25 @@
-# Lunera Lite 1.0.0 (9)
+# Lunera Lite 1.0.0 stable · build 10
 
-[Signed upgrade and performance run](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50222576992). The Android 6 install over build 8 and the performance comparison passed. The Android 11 fresh install passed playback and menu navigation, then the external release check failed. The upgrade installation used an empty database with permissions granted at install time.
+The [clean source build](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50296157120) from Lunera 2.1.10.3 passed the Android 6 smoke test. The [signed Android 11 fresh install](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50301193517) and [signed Android 6 upgrade from build 9](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50302073883) passed in separate jobs. The upgrade installed over an empty database. Tests covered folder selection, media session playback, settings, player controls, song options and a live update check. Update installation via the in-app prompt and migration of a populated library were not tested.
 
-## Android 6 emulator measurements
+On API 23 the accessibility tool intermittently reported a null root on the player screen in both builds. The first upgrade check and two comparison attempts failed at that step. The upgrade passed with retries. The [completed comparison](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50303173210) paused after the player measurement to read the controls, then verified resume and background playback.
 
-Each row is one eight-second sample per build, using the same emulator at 1080 × 1920 with software rendering. The WAV is silent. CPU ticks are the sum of user and system ticks for the app process, excluding Android services. PSS is the process's proportional share of resident memory at the end of the sample. The two gfxinfo counters produced the ranges below.
+## Android 6 emulator results
 
-| Screen | CPU ticks 8 → 9 | PSS KiB 8 → 9 | Rendered frames 8 → 9 |
+Each row represents one eight-second sample for each clean install on the same 1080 × 1920 software-rendered emulator. CPU ticks measure only the app process. PSS estimates resident memory attributed to the app.
+
+| Screen | CPU ticks 9 → 10 | PSS KiB 9 → 10 | Frames 9 → 10 |
 | --- | --- | --- | --- |
-| Idle library | 6 → 1 | 122187 → 118254 | 0 → 0 |
-| Playing in library | 34 → 28 | 132776 → 127398 | 0 → 0 |
-| Expanded player | 70 → 64 | 177128 → 172761 | 52–54 → 44–46 |
-| Background playback | 32 → 27 | 134036 → 128888 | 0 → 0 |
+| Idle library | 0 → 0 | 118358 → 117465 | 0 → 0 |
+| Mini player | 21 → 21 | 126205 → 126339 | 0 → 0 |
+| Expanded player | 61 → 61 | 173749 → 171409 | 48 → 48 |
+| Background playback | 21 → 23 | 131560 → 129668 | 0 → 0 |
 
-The expanded player still recorded 50% janky frames in both builds under software rendering. The counters measure steady-state redraws. They cannot establish scrolling latency, battery savings, stability with a large library, or whole-device responsiveness on a Lenovo K3 Note. The test does not measure audible output.
+Both builds missed 24 of 48 expanded-player frame deadlines. These samples show no clear speed improvement. The generated track was a silent WAV. Physical Lenovo K3 Note responsiveness, real audio output, large libraries, wallpaper performance and battery life remain unverified.
 
-## APK identity
+## Signed APK
 
-- Application ID `org.grimmoir.luneralite`, version 1.0.0, code 9, minimum SDK 23.
-- Size 22,226,805 bytes.
-- SHA-256 `00f9e0069f6617fc0ce7ccb77449b85a7ce0d535e607d19c549a8af6dab22f4e`.
-- Signing certificate SHA-256 `1852c4a54629160756c218eff3ec3bb316667b8a2f3e4de25943909ec0491dc0`.
-
-API 23–25 uses the updater-specific Sectigo E46 and R46 and ISRG X1 and X2 roots. The default hostname verifier remains active. Later Android versions use system trust. Recheck trust chains if GitHub changes providers.
-
-[Clean build and API 23 fresh install](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50221523564) passed, including release comparisons, a generated WAV, playback, navigation, background playback and the in-app GitHub check.
-
-The [Android 11 repeat](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50223323495) passed including the live update query with the same signed APK. The first network failure remains unexplained.
+- Package `org.grimmoir.luneralite`, Android API 23+, build 10, 22,206,325 bytes
+- SHA-256 `dbb21eed57ef594e44c9735441f78d9d837e2b9e6dd979eeae9718f63814a8d4`
+- Signing certificate SHA-256 `1852c4a54629160756c218eff3ec3bb316667b8a2f3e4de25943909ec0491dc0`
+- APK signatures v1 and v2 verified
