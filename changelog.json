@@ -1,0 +1,9 @@
+{
+  "description": "Lunera Lite 1.0.0 · Low-memory playback",
+  "image": "",
+  "changelog": [
+    {"title":"Startup and scanning","items":["Build the folder index in one scan and write songs in small batches. Skip unnecessary lyric database lookups."]},
+    {"title":"Playback","items":["Lighter progress updates and bounded artwork decoding. No speculative cover downloads or decoding when opening the player."]},
+    {"title":"Package","items":["Removed the JavaScript runtime for online stream modules. Offline playback and GitHub updates remain available."]}
+  ]
+}
