@@ -13,7 +13,7 @@ for n in $(seq -w 1 96); do
     if ((10#$n <= 16)); then src=embedded; else src=audio; fi
     cp "/tmp/$src.mp3" "/tmp/tracks/Track$n.mp3"
 done
-sed '/^adb push /,$d' tests/check.sh >/tmp/start.sh
+sed '/^if \[ -f old.apk/,$d' tests/check.sh >/tmp/start.sh
 source /tmp/start.sh
 adb shell mkdir -p /sdcard/Music
 adb push /tmp/tracks/. /sdcard/Music/
@@ -26,6 +26,11 @@ done
 echo "Stress MediaStore rows $count"
 test "$count" -ge 96
 sed -n '/^adb push /,/^shot library/p' tests/check.sh >/tmp/library.sh
+versions=(app)
+if [ -f old.apk ]; then versions=(old app); fi
+for version in "${versions[@]}"; do
+echo "Stress testing $version"
+adb install -g "$version.apk"
 source /tmp/library.sh
 check_library() {
     for i in {1..12}; do
@@ -64,3 +69,5 @@ adb shell dumpsys meminfo "$PKG" | grep 'TOTAL:' || true
 adb shell dumpsys window |grep 'mCurrentFocus.*MainActivity'
 if adb logcat -d -b crash |grep FATAL;then exit 1;fi
 echo 'Stress track changes passed'
+adb uninstall "$PKG"
+done
