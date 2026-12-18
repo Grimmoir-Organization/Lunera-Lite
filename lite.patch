@@ -168,7 +168,7 @@ index 0000000..7371a79
 +    }
 +}
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/App.kt b/app/src/main/kotlin/org/grimmoir/lunera/App.kt
-index 189b055..fed8eb8 100644
+index 189b055..eb9e48a 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/App.kt
 +++ b/app/src/main/kotlin/org/grimmoir/lunera/App.kt
 @@ -18,8 +18,7 @@ import coil3.SingletonImageLoader
@@ -211,9 +211,21 @@ index 189b055..fed8eb8 100644
  
          // The recovery activity runs in its own process. Do not reopen the database,
          // preferences, native caches or playback integrations that may have crashed.
-@@ -101,6 +112,25 @@ class App : Application(), SingletonImageLoader.Factory {
+@@ -65,6 +76,7 @@ class App : Application(), SingletonImageLoader.Factory {
+                 .runningAppProcesses?.firstOrNull { it.pid == android.os.Process.myPid() }?.processName
+         }
+         if (processName == "$packageName:crash") return
++        CrashHandler.install(this)
+         // Eclipse addons identify clients by UA; they require "Lunera/<app-version>".
+ 
+         // StrictMode: debug-only, catches main-thread IO before it ships.
+@@ -99,8 +111,28 @@ class App : Application(), SingletonImageLoader.Factory {
+         migrateSharedPreferencesToMMKV(this, "settings")
+ 
          applicationScope.launch(Dispatchers.IO) { dataStore.warmPreferenceMirror() }
-         kotlinx.coroutines.runBlocking {
+-        kotlinx.coroutines.runBlocking {
++        applicationScope.launch(Dispatchers.IO) {
++            try {
              dataStore.edit {
 +                val imported = androidx.datastore.preferences.core.booleanPreferencesKey("lite6Imported")
 +                if (it[imported] != true) {
@@ -237,16 +249,36 @@ index 189b055..fed8eb8 100644
                  it[LocalOnlyModeKey] = true
                  it[SimilarContent] = false
                  it[AppleArtworkKey] = false
-@@ -113,7 +143,7 @@ class App : Application(), SingletonImageLoader.Factory {
+@@ -110,11 +142,14 @@ class App : Application(), SingletonImageLoader.Factory {
+                 it[AutoLoadMoreKey] = false
+                 if (it[StopMusicOnTaskClearKey] == null) it[StopMusicOnTaskClearKey] = true
+             }
++            } catch (e: java.io.IOException) {
++                Timber.w(e, "Lite startup preferences unavailable")
++            }
++            runCatching { org.grimmoir.lunera.utils.LuneraLibraryWorker.schedule(this@App) }
++            runCatching { org.grimmoir.lunera.core.updater.UpdateReminders.configure(this@App) }
          }
-         org.grimmoir.lunera.utils.LuneraLibraryWorker.schedule(this)
-         org.grimmoir.lunera.core.updater.UpdateReminders.configure(this)
+-        org.grimmoir.lunera.utils.LuneraLibraryWorker.schedule(this)
+-        org.grimmoir.lunera.core.updater.UpdateReminders.configure(this)
 -        org.grimmoir.lunera.utils.LuneraLibraryMonitor.start(this)
+-        CrashHandler.install(this)
 +
-         CrashHandler.install(this)
++
  
  
-@@ -142,16 +172,9 @@ class App : Application(), SingletonImageLoader.Factory {
+ 
+@@ -129,9 +164,7 @@ class App : Application(), SingletonImageLoader.Factory {
+             cachedCoilCacheSize = dataStore.data.map { it[MaxImageCacheSizeKey] ?: 512 }.first()
+         }
+ 
+-        applicationScope.launch {
+ 
+-        }
+     }
+ 
+     @Volatile private var cachedCoilCacheSize: Int? = null
+@@ -142,16 +175,9 @@ class App : Application(), SingletonImageLoader.Factory {
          return ImageLoader.Builder(this).apply {
              crossfade(false)
              // Use HARDWARE bitmap configuration for direct zero-copy GPU texture uploads
@@ -265,7 +297,7 @@ index 189b055..fed8eb8 100644
                  // User-supplied SVGs (player icons, DIY stickers). Vectors rasterise at the
                  // size they are drawn at, so a custom icon never goes soft when scaled up.
                  add(SvgDecoder.Factory())
-@@ -165,9 +188,11 @@ class App : Application(), SingletonImageLoader.Factory {
+@@ -165,9 +191,11 @@ class App : Application(), SingletonImageLoader.Factory {
              memoryCache {
                  // Limit memory use more on low-RAM devices.
                  val activityManager = getSystemService(android.app.ActivityManager::class.java)
@@ -279,7 +311,7 @@ index 189b055..fed8eb8 100644
                      .build()
              }
              if (cacheSize == 0) {
-@@ -178,7 +203,7 @@ class App : Application(), SingletonImageLoader.Factory {
+@@ -178,7 +206,7 @@ class App : Application(), SingletonImageLoader.Factory {
                          // Keep artwork in filesDir: Android can clear cacheDir under storage pressure,
                          // including downloaded thumbnails. Coil still enforces the configured size cap.
                          .directory(filesDir.resolve("coil"))
@@ -836,6 +868,35 @@ index 4e07047..1314f3d 100644
 +        (!version.contains("-build.") || version.substringAfter("-build.").toIntOrNull() == incoming.versionCode) &&
          signers.isNotEmpty() && signers.toSet() == incoming.signatures?.toSet()
  }.getOrDefault(false)
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/db/DatabaseDao.kt b/app/src/main/kotlin/org/grimmoir/lunera/db/DatabaseDao.kt
+index 5fd7a1b..c226333 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/db/DatabaseDao.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/db/DatabaseDao.kt
+@@ -1371,6 +1371,14 @@ interface DatabaseDao : LibraryDeletes {
+     @Query("SELECT id FROM song WHERE isLocal = 1")
+     suspend fun localSongIds(): List<String>
+ 
++    // Do not materialize full Song, album and artist relations during a scan.
++    @Query("""
++        SELECT s.id, s.title, s.thumbnailUrl, s.duration, s.albumName,
++            (SELECT artistId FROM song_artist_map WHERE songId = s.id LIMIT 1) AS artistId
++        FROM song s WHERE s.isLocal = 1
++    """)
++    suspend fun localScanRows(): List<LocalScanRow>
++
+     @Query("""
+         UPDATE song
+         SET inLibrary = :dateAdded,
+@@ -1974,4 +1982,9 @@ interface DatabaseDao : LibraryDeletes {
+     }
+ }
+ 
++data class LocalScanRow(
++    val id: String, val title: String, val thumbnailUrl: String?, val duration: Int,
++    val albumName: String?, val artistId: String?,
++)
++
+ data class LocalSongDuration(val id: String, val duration: Int, val title: String)
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/eq/data/EQProfileRepository.kt b/app/src/main/kotlin/org/grimmoir/lunera/eq/data/EQProfileRepository.kt
 index 894a0b6..93d931e 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/eq/data/EQProfileRepository.kt
@@ -4232,6 +4293,23 @@ index df39b77..6232430 100644
  import dagger.hilt.android.lifecycle.HiltViewModel
  import dagger.hilt.android.qualifiers.ApplicationContext
  import kotlinx.coroutines.CancellationException
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/library/LocalMusicViewModel.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/library/LocalMusicViewModel.kt
+index 998f565..df2a369 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/library/LocalMusicViewModel.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/library/LocalMusicViewModel.kt
+@@ -128,6 +128,12 @@ class LocalMusicViewModel @Inject constructor(
+      */
+     fun scanDevice(context: Context, force: Boolean = true) {
+         if (_isScanning.value) return
++        // Automatic refresh belongs to the foreground monitor. A second request
++        // from the same screen used to queue another scan behind it.
++        if (!force) {
++            LuneraLibraryMonitor.refreshIfStale()
++            return
++        }
+ 
+         viewModelScope.launch {
+             _isScanning.value = true
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/library/LocalSongsScreen.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/library/LocalSongsScreen.kt
 index 8ad6cc1..8f19845 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/library/LocalSongsScreen.kt
@@ -5071,22 +5149,244 @@ index 0000000..3ed9b37
 +    marker.edit().putStringSet("done",done).apply()
 +}
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/utils/LocalAudioScanner.kt b/app/src/main/kotlin/org/grimmoir/lunera/utils/LocalAudioScanner.kt
-index 0c6636a..ff9fadb 100644
+index 0c6636a..0eb40fe 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/utils/LocalAudioScanner.kt
 +++ b/app/src/main/kotlin/org/grimmoir/lunera/utils/LocalAudioScanner.kt
-@@ -195,6 +195,7 @@ object LocalAudioScanner {
+@@ -22,13 +22,14 @@ import java.time.Instant
+ import java.time.LocalDateTime
+ import java.time.ZoneId
+ import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.ensureActive
+ import kotlinx.coroutines.flow.first
+ import kotlinx.coroutines.withContext
+ import kotlinx.coroutines.sync.withLock
+ import timber.log.Timber
+ 
+ private fun localDateTimeFromEpochSeconds(seconds: Long): LocalDateTime =
+-    Instant.ofEpochSecond(seconds).atZone(ZoneId.systemDefault()).toLocalDateTime()
++    Instant.ofEpochSecond(seconds.coerceIn(0L, 253402300799L)).atZone(ZoneId.systemDefault()).toLocalDateTime()
+ 
+ object LocalAudioScanner {
+     private val scanMutex = kotlinx.coroutines.sync.Mutex()
+@@ -65,7 +66,6 @@ object LocalAudioScanner {
+                 MediaStore.Audio.Media.DISPLAY_NAME,
+                 MediaStore.Audio.Media.ARTIST,
+                 MediaStore.Audio.Media.ALBUM,
+-                MediaStore.Audio.Media.ALBUM_ID,
+                 MediaStore.Audio.Media.DURATION,
+                 MediaStore.Audio.Media.DATE_ADDED,
+                 MediaStore.Audio.Media.DATE_MODIFIED,
+@@ -92,11 +92,26 @@ object LocalAudioScanner {
+                 listOf(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI)
              }
  
-             (existingIds - foundIds).forEach { id -> database.getSongById(id)?.let { database.delete(it.song) } }
+-            // Load IDs once to avoid a Room query for every MediaStore row.
+-            // Fetch full entities only when removing or backfilling a song.
+-            val existingSongs = database.localSongsByNameAsc().first().associateBy { it.id }
+-            val existingIds = existingSongs.keys.toHashSet()
+-
++            // An unavailable provider must not be treated as the user removing all folders.
++            if (roots.isEmpty() && context.dataStore.data.first()[LuneraFoldersKey].orEmpty().let { it.isNotBlank() && it != "[]" }) {
++                throw java.io.IOException("Selected folders are temporarily unavailable")
++            }
++            val existingSongs = database.localScanRows().associateBy { it.id }
++            val existingIds = existingSongs.keys.toMutableSet()
++            val byPath = linkedMapOf<String, MutableList<String>>()
++            val pending = ArrayList<suspend () -> Unit>(48)
++            suspend fun flush() {
++                if (pending.isEmpty()) return
++                database.withTransaction { pending.forEach { it() } }
++                pending.clear()
++                kotlinx.coroutines.yield()
++            }
++            suspend fun enqueue(write: suspend () -> Unit) {
++                pending.add(write)
++                if (pending.size >= 48) flush()
++            }
++            // No destructive reconciliation after a missing or partial provider response.
++            if (collections.isEmpty()) throw java.io.IOException("No media volumes")
+             collections.forEach { collection ->
+                 context.contentResolver.query(
+                     collection,
+@@ -104,40 +119,35 @@ object LocalAudioScanner {
+                     selection,
+                     selectionArgs,
+                     sortOrder,
+-                )?.use { cursor ->
++                ).let { it ?: throw java.io.IOException("MediaStore unavailable") }.use { cursor ->
+                     val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                     val titleColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                     val artistColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                     val albumColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+-                    val albumIdColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+                     val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                     val dateAddedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+                     val dateModifiedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
+                     val yearColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.YEAR)
+                     val pathColumnIndex = cursor.getColumnIndexOrThrow(LocalFolderIndex.pathColumn)
+ 
++                    val displayColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
++                    val volume = collection.pathSegments.firstOrNull().orEmpty()
++                    val included = HashMap<String, Boolean>()
+                     while (cursor.moveToNext()) {
+-
++                        coroutineContext.ensureActive()
++                        val folderPath = cursor.getString(pathColumnIndex)?.let(LocalFolderIndex::folderPathOf) ?: continue
++                        if (!included.getOrPut(folderPath) { LuneraFolders.includes(roots, collection, folderPath) }) continue
+                         val id = cursor.getLong(idColumn)
+                         val title = cursor.getString(titleColumn) ?: "Unknown"
+                         val artistName = cursor.getString(artistColumn) ?: "Unknown Artist"
+                         val albumName = cursor.getString(albumColumn) ?: ""
+-                        val albumId = cursor.getLong(albumIdColumn)
+-                        val durationMs = cursor.getLong(durationColumn)
++                        val durationMs = cursor.getLong(durationColumn).coerceIn(0L, Int.MAX_VALUE * 1000L)
+                         val dateAdded = cursor.getLong(dateAddedColumn)
+                         val dateModified = cursor.getLong(dateModifiedColumn)
+                         val year = cursor.getInt(yearColumn)
+-                        val folderPath = cursor.getString(pathColumnIndex)
+-                            ?.let { LocalFolderIndex.folderPathOf(it) }
+-                            ?: ""
+-
+-                        val contentUri = ContentUris.withAppendedId(
+-                            collection,
+-                            id,
+-                        ).toString()
+-
+-                        if (!LuneraFolders.includes(roots, collection, folderPath)) continue
+-                        lyricAudio += LocalLyricAudio(contentUri, cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)).orEmpty(), folderPath, collection.pathSegments.firstOrNull().orEmpty(), cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)).orEmpty())
++                        val contentUri = ContentUris.withAppendedId(collection, id).toString()
++                        if (folderPath.isNotEmpty()) byPath.getOrPut("$volume:$folderPath") { mutableListOf() }.add(contentUri)
++                        lyricAudio += LocalLyricAudio(contentUri, cursor.getString(displayColumn).orEmpty(), folderPath, volume, title)
+                         totalFound++
+                         foundIds.add(contentUri)
+                         val albumArtUri = "content://${org.grimmoir.lunera.BuildConfig.APPLICATION_ID}.artwork/track/" + Uri.encode(contentUri) + "?revision=$dateModified&artVersion=2&titleHash=${title.hashCode()}"
+@@ -153,19 +163,20 @@ object LocalAudioScanner {
+ 
+                         if (songId in existingIds) {
+                             existingSongs[songId]?.let { existing ->
+-                                val old = existing.song
+-                                if (old.title != title || old.thumbnailUrl != albumArtUri || old.duration != (durationMs / 1000).toInt() || existing.artists.joinToString { it.name } != artistName || old.albumName.orEmpty() != albumName) {
++                                val old = existing
++                                if (old.title != title || old.thumbnailUrl != albumArtUri || old.duration != (durationMs / 1000).toInt() || old.artistId != "local_artist_${artistName.hashCode()}" || old.albumName.orEmpty() != albumName) {
+                                     val artistId = "local_artist_${artistName.hashCode()}"
+                                     val newAlbumId = "local_album_${albumName.hashCode()}"
+-                                    database.withTransaction {
+-                                        update(old.copy(title = title, thumbnailUrl = albumArtUri, duration = (durationMs / 1000).toInt(), albumId = newAlbumId.takeIf { albumName.isNotBlank() }, albumName = albumName, dateModified = localDateTimeFromEpochSeconds(dateModified)))
+-                                        songArtistMap(songId).forEach(::delete)
+-                                        insert(ArtistEntity(id = artistId, name = artistName, isLocal = true))
+-                                        insert(SongArtistMap(songId = songId, artistId = artistId, position = 0))
+-                                        clearLocalSongAlbumMaps(songId)
++                                    enqueue {
++                                        val saved = database.getSongById(songId)?.song ?: return@enqueue
++                                        database.update(saved.copy(title = title, thumbnailUrl = albumArtUri, duration = (durationMs / 1000).toInt(), albumId = newAlbumId.takeIf { albumName.isNotBlank() }, albumName = albumName, dateModified = localDateTimeFromEpochSeconds(dateModified)))
++                                        database.songArtistMap(songId).forEach { database.delete(it) }
++                                        database.insert(ArtistEntity(id = artistId, name = artistName, isLocal = true))
++                                        database.insert(SongArtistMap(songId = songId, artistId = artistId, position = 0))
++                                        database.clearLocalSongAlbumMaps(songId)
+                                         if (albumName.isNotBlank()) {
+-                                            insert(AlbumEntity(id = newAlbumId, title = albumName, thumbnailUrl = albumArtUri, songCount = 1, duration = (durationMs / 1000).toInt(), isLocal = true, inLibrary = LocalDateTime.now()))
+-                                            insert(SongAlbumMap(songId = songId, albumId = newAlbumId, index = 0))
++                                            database.insert(AlbumEntity(id = newAlbumId, title = albumName, thumbnailUrl = albumArtUri, songCount = 1, duration = (durationMs / 1000).toInt(), isLocal = true, inLibrary = LocalDateTime.now()))
++                                            database.insert(SongAlbumMap(songId = songId, albumId = newAlbumId, index = 0))
+                                         }
+                                     }
+                                 }
+@@ -175,6 +186,7 @@ object LocalAudioScanner {
+                         }
+                         existingIds.add(songId)
+ 
++                        enqueue {
+                         val inserted = insertNewSong(
+                             database = database,
+                             songId = songId,
+@@ -190,12 +202,19 @@ object LocalAudioScanner {
+                         if (inserted) {
+                             newSongs++
+                         }
++                        }
+                     }
+                 }
+             }
+ 
+-            (existingIds - foundIds).forEach { id -> database.getSongById(id)?.let { database.delete(it.song) } }
+-            LocalFolderIndex.load(context)
++            flush()
++            if (LuneraFolders.roots(context) != roots) throw java.io.IOException("Folders changed during scan")
++            for (id in existingIds) {
++                if (id !in foundIds) enqueue { database.getSongById(id)?.let { database.delete(it.song) } }
++            }
++            flush()
 +            importLiteCollections(context, database, foundIds)
-             LocalFolderIndex.load(context)
++            LocalFolderIndex.publish(context, roots, byPath)
              LocalLyricFiles.sync(context, database, lyricAudio)
              Timber.tag("LocalAudioScanner")
+                 .i("Scan complete: totalFound=$totalFound, newSongs=$newSongs, skippedExisting=$skippedExisting")
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/utils/LocalFolderIndex.kt b/app/src/main/kotlin/org/grimmoir/lunera/utils/LocalFolderIndex.kt
+index 4d5d9ec..cba4a40 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/utils/LocalFolderIndex.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/utils/LocalFolderIndex.kt
+@@ -60,7 +60,8 @@ object LocalFolderIndex {
+     val updates = kotlinx.coroutines.flow.MutableStateFlow<List<Folder>>(emptyList())
+ 
+     suspend fun restore(context: Context) = withContext(Dispatchers.IO) {
+-        val roots = LuneraFolders.roots(context).map { it.toString() }.sorted().joinToString("|")
++        if (updates.value.isNotEmpty()) return@withContext
++        val roots = runCatching { LuneraFolders.roots(context) }.getOrNull()?.map { it.toString() }?.sorted()?.joinToString("|") ?: return@withContext
+         runCatching {
+             val json = org.json.JSONObject(java.io.File(context.filesDir, "lunera-folders.json").readText())
+             if (json.getString("roots") != roots) return@runCatching
+@@ -102,18 +103,28 @@ object LocalFolderIndex {
+             }
+         }
+ 
++        publish(context, roots, byPath)
++    }
++
++    internal fun publish(
++        context: Context,
++        roots: List<android.net.Uri>,
++        byPath: Map<String, List<String>>,
++    ): List<Folder> =
+         byPath
+             .map { (path, ids) -> Folder(path = path, name = path.substringAfter(':').substringAfterLast('/'), songIds = ids) }
+             .sortedBy { it.name.lowercase() }
+             .also { folders ->
++                if (folders == cache && updates.value == folders) return@also
+                 cache = folders; updates.value = folders
++                runCatching {
+                 val json = org.json.JSONObject().put("roots", roots.map { it.toString() }.sorted().joinToString("|"))
+                     .put("folders", org.json.JSONArray(folders.map { org.json.JSONObject().put("path", it.path).put("name", it.name).put("ids", org.json.JSONArray(it.songIds)) }))
+                 val file = android.util.AtomicFile(java.io.File(context.filesDir, "lunera-folders.json"))
+                 val output = file.startWrite()
+                 try { output.write(json.toString().toByteArray()); file.finishWrite(output) } catch (e: Exception) { file.failWrite(output) }
++                }
+             }
+-    }
+ 
+     /** Ids for one folder, loading the index first if this process hasn't yet. */
+     suspend fun songIdsFor(context: Context, path: String): List<String> =
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/utils/LuneraFolders.kt b/app/src/main/kotlin/org/grimmoir/lunera/utils/LuneraFolders.kt
+index 9edbd4d..620a0c4 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/utils/LuneraFolders.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/utils/LuneraFolders.kt
+@@ -14,8 +14,11 @@ val LuneraFoldersKey = stringPreferencesKey("lunera_selected_trees")
+ object LuneraFolders {
+     suspend fun roots(context: Context): List<Uri> {
+         val raw = context.dataStore.data.first()[LuneraFoldersKey] ?: "[]"
++        val entries = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
++        val selected = (0 until entries.length()).map { Uri.parse(entries.optString(it)) }
++        if (selected.all { it.scheme == "lunera-folder" }) return selected
+         val grants = context.contentResolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri }.toSet()
+-        return runCatching { val a = JSONArray(raw); (0 until a.length()).map { Uri.parse(a.getString(it)) }.filter { it.scheme == "lunera-folder" || it in grants } }.getOrDefault(emptyList())
++        return selected.filter { it.scheme == "lunera-folder" || it in grants }
+     }
+     suspend fun add(context: Context, uri: Uri) {
+         if (uri.scheme != "lunera-folder") context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/utils/LuneraLibraryMonitor.kt b/app/src/main/kotlin/org/grimmoir/lunera/utils/LuneraLibraryMonitor.kt
-index 2801f93..2460d34 100644
+index 2801f93..9fe5028 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/utils/LuneraLibraryMonitor.kt
 +++ b/app/src/main/kotlin/org/grimmoir/lunera/utils/LuneraLibraryMonitor.kt
-@@ -12,58 +12,46 @@ import kotlinx.coroutines.*
+@@ -12,58 +12,49 @@ import kotlinx.coroutines.*
  import kotlinx.coroutines.channels.Channel
  import kotlinx.coroutines.flow.*
  
@@ -5109,13 +5409,16 @@ index 2801f93..2460d34 100644
 +        override fun onChange(selfChange: Boolean) { request() }
 +    }
      fun request() { requests.trySend(Unit) }
++    fun refreshIfStale() {
++        if (android.os.SystemClock.elapsedRealtime() - lastScan >= 900_000L) request()
++    }
 +    fun background() { active.value = false }
 +
      @OptIn(FlowPreview::class)
 -    @Synchronized fun start(context: Context) {
 +    @Synchronized fun foreground(context: Context) {
 +        active.value = true
-+        if (android.os.SystemClock.elapsedRealtime() - lastScan >= 900_000L) request()
++        refreshIfStale()
          if (started) return
          started = true
          val app = context.applicationContext
@@ -5126,9 +5429,7 @@ index 2801f93..2460d34 100644
 -        uris.distinct().forEach { uri -> runCatching { app.contentResolver.registerContentObserver(uri, true, observer); watched += uri } }
 -        scope.launch {
 -            app.dataStore.data.map { it[LuneraFoldersKey] }.distinctUntilChanged().collect { request() }
-+        runCatching {
-+            app.contentResolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, observer)
-         }
+-        }
 -        scope.launch {
 -            var lastScanAt = -30_000L
 -            requests.receiveAsFlow().debounce(1500).collect {
@@ -5137,6 +5438,9 @@ index 2801f93..2460d34 100644
 -                val waitMs = 30_000L - (android.os.SystemClock.elapsedRealtime() - lastScanAt)
 -                if (waitMs > 0) delay(waitMs)
 +        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
++            runCatching {
++                app.contentResolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, observer)
++            }
 +            requests.receiveAsFlow().debounce(700).collect {
 +                active.first { it }
                  val permission = if (android.os.Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_AUDIO else android.Manifest.permission.READ_EXTERNAL_STORAGE
@@ -5207,18 +5511,41 @@ index bd6aec7..6eceb6d 100644
      }
  }
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/utils/LuneraLocalLyrics.kt b/app/src/main/kotlin/org/grimmoir/lunera/utils/LuneraLocalLyrics.kt
-index 0f8bbd0..4755b1c 100644
+index 0f8bbd0..6500d45 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/utils/LuneraLocalLyrics.kt
 +++ b/app/src/main/kotlin/org/grimmoir/lunera/utils/LuneraLocalLyrics.kt
-@@ -82,7 +82,7 @@ class LocalLyricFiles(private val context: Context) {
+@@ -57,6 +57,11 @@ object LocalLyricsTiming {
+ data class LocalLyricAudio(val id: String, val name: String, val folder: String, val volume: String, val title: String = "")
+ class LocalLyricFiles(private val context: Context) {
+     private data class Child(val id: String, val name: String)
++    private val trees by lazy {
++        runCatching { context.contentResolver.persistedUriPermissions.filter {
++            it.isReadPermission && it.uri.pathSegments.firstOrNull() == "tree"
++        } }.getOrDefault(emptyList())
++    }
+     private val listings = mutableMapOf<String, List<Child>>()
+     private val directoryListings = mutableMapOf<String, List<String>>()
+     private val matchIndexes = mutableMapOf<String, LyricFileMatcher.Index>()
+@@ -82,7 +87,7 @@ class LocalLyricFiles(private val context: Context) {
                  LocalLyricsTiming.normalize(readText(context, Uri.fromFile(local))) else null
              }.getOrNull()?.let { return it }
          }
 -        for (grant in context.contentResolver.persistedUriPermissions.filter { it.isReadPermission && DocumentsContract.isTreeUri(it.uri) }) {
-+        for (grant in context.contentResolver.persistedUriPermissions.filter { it.isReadPermission && it.uri.pathSegments.firstOrNull() == "tree" }) {
++        for (grant in trees) {
              val tree = grant.uri
              val root = runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrNull() ?: continue
              val volume = root.substringBefore(':')
+@@ -128,9 +133,9 @@ class LocalLyricFiles(private val context: Context) {
+         suspend fun sync(context: Context, database: MusicDatabase, audio: List<LocalLyricAudio>) {
+             val files = LocalLyricFiles(context)
+             for (song in audio) {
++                val text = files.read(song)?.takeIf { it.isNotBlank() } ?: continue
+                 val existing = database.lyrics(song.id).first()
+                 if (existing?.provider?.startsWith("Manual") == true) continue
+-                val text=files.read(song)?.takeIf { it.isNotBlank() } ?: continue
+                 if (existing?.lyrics != text || existing?.provider != "Local file") database.withTransaction {
+                     // An edit may have been saved while the adjacent file was read.
+                     val latest = lyrics(song.id).first()
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/utils/MMKVMigration.kt b/app/src/main/kotlin/org/grimmoir/lunera/utils/MMKVMigration.kt
 index eb35c89..d1e406a 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/utils/MMKVMigration.kt
@@ -5671,10 +5998,10 @@ index d29bbdb..a5b8031 100644
          sourceCompatibility = JavaVersion.VERSION_21
          targetCompatibility = JavaVersion.VERSION_21
 diff --git a/changelog.json b/changelog.json
-index 33a2cc3..31d193c 100644
+index 33a2cc3..677b723 100644
 --- a/changelog.json
 +++ b/changelog.json
-@@ -1,8 +1,8 @@
+@@ -1,8 +1,9 @@
  {
 -  "description": "Lunera 2.1.10.3 · Corrected preview (20116)",
 +  "description": "Lunera Lite 1.0.0 · Low-memory playback",
@@ -5682,6 +6009,7 @@ index 33a2cc3..31d193c 100644
    "changelog": [
 -    {"title":"Library","items":["Focus and Shuffle float above the player again. Navigation folds as you scroll.","Search shows all matches. Close it to return to your place."]},
 -    {"title":"Folders in All Songs","items":["Tap Done at the bottom to apply folder choices without leaving the screen or restarting Lunera."]}
++    {"title":"Startup and scanning","items":["Build the folder index in one scan and write songs in small batches. Skip unnecessary lyric database lookups."]},
 +    {"title":"Playback","items":["Lighter progress updates and bounded artwork decoding. No speculative cover downloads or decoding when opening the player."]},
 +    {"title":"Package","items":["Removed the JavaScript runtime for online stream modules. Offline playback and GitHub updates remain available."]}
    ]
