@@ -168,7 +168,7 @@ index 0000000..7371a79
 +    }
 +}
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/App.kt b/app/src/main/kotlin/org/grimmoir/lunera/App.kt
-index 189b055..0adff24 100644
+index 189b055..fed8eb8 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/App.kt
 +++ b/app/src/main/kotlin/org/grimmoir/lunera/App.kt
 @@ -18,8 +18,7 @@ import coil3.SingletonImageLoader
@@ -265,19 +265,21 @@ index 189b055..0adff24 100644
                  // User-supplied SVGs (player icons, DIY stickers). Vectors rasterise at the
                  // size they are drawn at, so a custom icon never goes soft when scaled up.
                  add(SvgDecoder.Factory())
-@@ -165,9 +188,9 @@ class App : Application(), SingletonImageLoader.Factory {
+@@ -165,9 +188,11 @@ class App : Application(), SingletonImageLoader.Factory {
              memoryCache {
                  // Limit memory use more on low-RAM devices.
                  val activityManager = getSystemService(android.app.ActivityManager::class.java)
 -                val percent = if (activityManager?.isLowRamDevice == true) 0.15 else 0.25
-+                val percent = if (activityManager?.isLowRamDevice == true) 0.055 else 0.08
++                val constrained = android.os.Build.VERSION.SDK_INT <= 25 || activityManager?.isLowRamDevice == true
++                val percent = if (constrained) 0.045 else 0.08
++                val limit = if (constrained) 6L else 16L
                  MemoryCache.Builder()
 -                    .maxSizePercent(context, percent)
-+                    .maxSizeBytes(minOf((Runtime.getRuntime().maxMemory() * percent).toLong(), 16L * 1024 * 1024))
++                    .maxSizeBytes(minOf((Runtime.getRuntime().maxMemory() * percent).toLong(), limit * 1024 * 1024))
                      .build()
              }
              if (cacheSize == 0) {
-@@ -178,7 +201,7 @@ class App : Application(), SingletonImageLoader.Factory {
+@@ -178,7 +203,7 @@ class App : Application(), SingletonImageLoader.Factory {
                          // Keep artwork in filesDir: Android can clear cacheDir under storage pressure,
                          // including downloaded thumbnails. Coil still enforces the configured size cap.
                          .directory(filesDir.resolve("coil"))
@@ -2455,10 +2457,24 @@ index 6fe5ebe..56051bc 100644
  
              if (mediaMetadata.artists.any { it.name.isNotBlank() }) {
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Player.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Player.kt
-index c4431e5..ed761d9 100644
+index c4431e5..57623e9 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Player.kt
 +++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Player.kt
-@@ -493,10 +493,7 @@ fun BottomSheetPlayer(
+@@ -165,6 +165,13 @@ import androidx.compose.ui.graphics.drawscope.rotate
+ import androidx.compose.ui.graphics.toArgb
+ import androidx.compose.ui.input.nestedscroll.nestedScroll
+ import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.foundation.gestures.awaitEachGesture
++import androidx.compose.foundation.gestures.awaitFirstDown
++import androidx.compose.ui.semantics.progressBarRangeInfo
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.setProgress
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.text.drawText
+ import androidx.compose.ui.layout.ContentScale
+ import androidx.compose.ui.layout.onSizeChanged
+ import androidx.compose.ui.layout.LayoutCoordinates
+@@ -493,10 +500,7 @@ fun BottomSheetPlayer(
      }
      var lastManualSeekTime by remember { mutableLongStateOf(0L) }
  
@@ -2470,7 +2486,7 @@ index c4431e5..ed761d9 100644
  
      // Keep the queue topped up from automix without mutating the player mid-composition.
      // isPreviewOnly: the DIY editor mounts a second copy of this composable: without this
-@@ -517,96 +514,7 @@ fun BottomSheetPlayer(
+@@ -517,96 +521,7 @@ fun BottomSheetPlayer(
      val maxSystemVolume = systemVolumeHolder.max
      val systemVolume by systemVolumeHolder.volume
  
@@ -2567,7 +2583,7 @@ index c4431e5..ed761d9 100644
  
      val (showUpNext) = rememberPreference(ShowUpNextKey, defaultValue = false)
      val (appTextColorInt) = rememberPreference(AppTextColorKey, defaultValue = 0)
-@@ -775,7 +683,7 @@ fun BottomSheetPlayer(
+@@ -775,7 +690,7 @@ fun BottomSheetPlayer(
          if (!isCasting && isPlaying) {
              playbackUiLifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                  while (isActive) {
@@ -2576,7 +2592,7 @@ index c4431e5..ed761d9 100644
                      if (sliderPosition == null) { // Only update if user isn't dragging
                          position = playerConnection.player.currentPosition
                          duration = playerConnection.player.duration
-@@ -879,7 +787,7 @@ fun BottomSheetPlayer(
+@@ -879,7 +794,7 @@ fun BottomSheetPlayer(
          // iOS 27 container morph: the player grows out of the mini player as one card.
          morphEnabled = PlayerMorph.enabled,
          // Keep content composed while collapsed so it is ready when the opening morph starts.
@@ -2585,7 +2601,7 @@ index c4431e5..ed761d9 100644
          // The editor preview controls its own anchor; prevent its gestures from collapsing
          // or dismissing this sheet and stopping playback.
          isExpandable = !isPreviewOnly,
-@@ -932,608 +840,12 @@ fun BottomSheetPlayer(
+@@ -932,608 +847,12 @@ fun BottomSheetPlayer(
              }
          },
          background = {
@@ -3198,7 +3214,7 @@ index c4431e5..ed761d9 100644
                  // Keep stickers above the artwork and video, but below player controls.
                  // Use shared root coordinates so both player layouts place them consistently.
                  // Hide them during inline lyrics to keep them from covering the text.
-@@ -1865,7 +1177,7 @@ fun BottomSheetPlayer(
+@@ -1865,7 +1184,7 @@ fun BottomSheetPlayer(
                              color = TextBackgroundColor,
                              modifier =
                              Modifier
@@ -3207,7 +3223,7 @@ index c4431e5..ed761d9 100644
                                  .combinedClickable(
                                      enabled = true,
                                      indication = null,
-@@ -1913,7 +1225,7 @@ fun BottomSheetPlayer(
+@@ -1913,7 +1232,7 @@ fun BottomSheetPlayer(
                                  modifier = Modifier
                                      .auxiliaryBoundsMorph("artist", inOverlay = false)
                                      .fillMaxWidth()
@@ -3216,7 +3232,55 @@ index c4431e5..ed761d9 100644
                                      .padding(end = 12.dp)
                                      .flamingoChrome(additiveChrome)
                                      .graphicsLayer { if (additiveChrome) alpha = AdditiveChromeContentAlpha }
-@@ -2505,49 +1817,11 @@ fun BottomSheetPlayer(
+@@ -2345,6 +1664,24 @@ fun BottomSheetPlayer(
+                 }
+ 
+                 SliderStyle.SLIM -> {
++                    val customHandle = rememberPlayerIcon(PlayerIconSlot.SEEK_THUMB)
++                    if (!customHandle.isCustom) {
++                        LiteProgress(
++                            elapsed = { sliderPosition ?: effectivePosition },
++                            duration = duration.coerceAtLeast(0L),
++                            active = if (useNewPlayerDesign) seekBarActiveColor else seekBarActiveColor.copy(alpha = 0.7f),
++                            enabled = !isListenTogetherGuest,
++                            preview = { sliderPosition = it },
++                            seek = { target ->
++                                if (isCasting) {
++                                    castHandler?.seekTo(target)
++                                    lastManualSeekTime = System.currentTimeMillis()
++                                } else playerConnection.player.seekTo(target)
++                                position = target
++                                sliderPosition = null
++                            },
++                        )
++                    } else {
+                     val trackInteractionSource = remember { MutableInteractionSource() }
+                     val isTrackDragged by trackInteractionSource.collectIsDraggedAsState()
+                     val isTrackPressed by trackInteractionSource.collectIsPressedAsState()
+@@ -2420,6 +1757,7 @@ fun BottomSheetPlayer(
+                     )
+                 }
+ 
++                }
+                 SliderStyle.WAVEFORM -> {
+                     val waveColors = PlayerSliderColors.getSliderColors(
+                         activeColor = if (useNewPlayerDesign) seekBarActiveColor else seekBarActiveColor.copy(alpha = 0.7f),
+@@ -2478,13 +1816,7 @@ fun BottomSheetPlayer(
+                     .flamingoChrome(additiveChrome)
+                     .graphicsLayer { if (additiveChrome) alpha = AdditiveChromeContentAlpha },
+             ) {
+-                Text(
+-                    text = makeTimeString(sliderPosition ?: effectivePosition),
+-                    style = AppTheme.typography.labelMedium,
+-                    color = TextBackgroundColor,
+-                    maxLines = 1,
+-                    overflow = TextOverflow.Ellipsis,
+-                )
++                LiteTime({ sliderPosition ?: effectivePosition }, duration, TextBackgroundColor)
+ 
+                 if (showAudioQualityBadge) {
+                     Box(
+@@ -2505,49 +1837,11 @@ fun BottomSheetPlayer(
                                      verticalAlignment = Alignment.CenterVertically,
                                      horizontalArrangement = Arrangement.spacedBy(4.dp)
                                  ) {
@@ -3268,6 +3332,80 @@ index c4431e5..ed761d9 100644
                                      )
                                      Text(
                                          text = run {
+@@ -3514,3 +2808,73 @@ private fun androidx.compose.ui.graphics.GraphicsLayerScope.stickerMorphLayer(
+     }
+     clip = true
+ }
++
++// Observe the clock during draw. A playback tick must not measure the player,
++// rebuild the slider, or change the layout of the quality badge.
++@Composable
++private fun LiteTime(elapsed: () -> Long, duration: Long, color: Color) {
++    val style = AppTheme.typography.labelMedium.copy(color = color)
++    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
++    val width = remember(measurer, style, duration) {
++        measurer.measure(makeTimeString(duration.coerceAtLeast(0L)).replace(Regex("[0-9]"), "8"), style).size.width
++    }
++    val density = androidx.compose.ui.platform.LocalDensity.current
++    androidx.compose.foundation.Canvas(
++        Modifier.size(with(density) { width.toDp() + 4.dp }, 20.dp)
++            .semantics { contentDescription = makeTimeString(elapsed()) }
++    ) {
++        val label = measurer.measure(makeTimeString(elapsed()), style)
++        drawText(label, topLeft = androidx.compose.ui.geometry.Offset(0f, (size.height - label.size.height) / 2))
++    }
++}
++
++@Composable
++private fun LiteProgress(
++    elapsed: () -> Long, duration: Long, active: Color, enabled: Boolean,
++    preview: (Long?) -> Unit, seek: (Long) -> Unit,
++) {
++    val commit by rememberUpdatedState(seek)
++    val show by rememberUpdatedState(preview)
++    val canSeek = enabled && duration > 0
++    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
++    androidx.compose.foundation.Canvas(
++        Modifier.padding(horizontal = PlayerHorizontalPadding).fillMaxWidth().height(48.dp)
++            .semantics {
++                progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(
++                    elapsed().coerceIn(0L, duration).toFloat(), 0f..duration.toFloat())
++                if (canSeek) setProgress { commit(it.toLong().coerceIn(0L, duration)); true }
++            }
++            .pointerInput(canSeek, duration, rtl) {
++                if (!canSeek) return@pointerInput
++                awaitEachGesture {
++                    val down = awaitFirstDown()
++                    val span = size.width.coerceAtLeast(1).toFloat()
++                    down.consume()
++                    var change = down
++                    try {
++                        while (true) {
++                            val fraction = (change.position.x / span).coerceIn(0f, 1f)
++                            val target = ((if (rtl) 1f - fraction else fraction) * duration).toLong().coerceIn(0L, duration)
++                            if (change.isConsumed && change !== down) break
++                            change.consume()
++                            if (!change.pressed) {
++                                commit(target)
++                                break
++                            }
++                            show(target)
++                            change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
++                        }
++                    } finally { show(null) }
++                }
++            }
++    ) {
++        val h = 10.dp.toPx()
++        val r = androidx.compose.ui.geometry.CornerRadius(h / 2)
++        val y = center.y - h / 2
++        val w = size.width * (elapsed().toFloat() / duration.coerceAtLeast(1)).coerceIn(0f, 1f)
++        drawRoundRect(active.copy(alpha = 0.3f), androidx.compose.ui.geometry.Offset(0f,y),
++            androidx.compose.ui.geometry.Size(size.width, h), r)
++        if (w > 0f) drawRoundRect(active, androidx.compose.ui.geometry.Offset(if (rtl) size.width - w else 0f,y),
++            androidx.compose.ui.geometry.Size(w, h), r)
++    }
++}
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/PlayerAuxiliaryPages.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/PlayerAuxiliaryPages.kt
 index 5f22ea5..20d05bb 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/PlayerAuxiliaryPages.kt
@@ -3355,10 +3493,59 @@ index 5428e68..df445b6 100644
                      .graphicsLayer { alpha = chromeContentAlpha }
              )
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Thumbnail.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Thumbnail.kt
-index bef22c5..0422a76 100644
+index bef22c5..f15ce9c 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Thumbnail.kt
 +++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/Thumbnail.kt
-@@ -582,7 +582,7 @@ private fun ThumbnailHeader(
+@@ -198,7 +198,7 @@ private fun getMediaItems(
+         player.currentMediaItem
+     } catch (e: Exception) { null }
+ 
+-    val previousMediaItem = if (swipeThumbnail && !timeline.isEmpty) {
++    val previousMediaItem = if (swipeThumbnail && currentIndex in 0 until timeline.windowCount) {
+         val previousIndex = timeline.getPreviousWindowIndex(
+             currentIndex,
+             Player.REPEAT_MODE_OFF,
+@@ -209,7 +209,7 @@ private fun getMediaItems(
+         } else null
+     } else null
+ 
+-    val nextMediaItem = if (swipeThumbnail && !timeline.isEmpty) {
++    val nextMediaItem = if (swipeThumbnail && currentIndex in 0 until timeline.windowCount) {
+         val nextIndex = timeline.getNextWindowIndex(
+             currentIndex,
+             Player.REPEAT_MODE_OFF,
+@@ -378,28 +378,15 @@ fun Thumbnail(
+         if (index >= 0 && index < mediaItems.size) {
+             isSyncingPosition = true
+             try {
+-                thumbnailLazyGridState.animateScrollToItem(index)
+-            } catch (e: Exception) {
+                 thumbnailLazyGridState.scrollToItem(index)
++            } catch (_: IndexOutOfBoundsException) {
++                // A rapid change can replace the carousel before the grid is measured.
+             } finally {
+                 isSyncingPosition = false
+             }
+         }
+     }
+ 
+-    // Prefetch high-quality thumbnails for the carousel items (previous, current, and next)
+-    LaunchedEffect(mediaItems) {
+-        mediaItems.forEach { item ->
+-            val artworkUri = item.mediaMetadata.artworkUri?.toString()?.resize(1200, 1200) ?: return@forEach
+-            val request = ImageRequest.Builder(context)
+-                .data(artworkUri)
+-                .memoryCachePolicy(CachePolicy.ENABLED)
+-                .diskCachePolicy(CachePolicy.ENABLED)
+-                .build()
+-            SingletonImageLoader.get(context).enqueue(request)
+-        }
+-    }
+-
+     // Seek effect state
+     var showSeekEffect by remember { mutableStateOf(false) }
+     var seekDirection by remember { mutableStateOf("") }
+@@ -582,7 +569,7 @@ private fun ThumbnailHeader(
                          style = AppTheme.typography.titleMedium,
                          color = textColor.copy(alpha = 0.8f),
                          maxLines = 1,
@@ -3367,7 +3554,7 @@ index bef22c5..0422a76 100644
                      )
                  }
              }
-@@ -758,24 +758,7 @@ private fun HiddenThumbnailPlaceholder(
+@@ -758,24 +745,7 @@ private fun HiddenThumbnailPlaceholder(
      }
  }
  
@@ -3393,7 +3580,7 @@ index bef22c5..0422a76 100644
  @Composable
  internal fun ThumbnailImage(
      artworkUri: String?,
-@@ -791,160 +774,17 @@ internal fun ThumbnailImage(
+@@ -791,160 +761,17 @@ internal fun ThumbnailImage(
      morphOnChange: Boolean = true,
      bitmapStore: org.grimmoir.lunera.artwork.ArtworkBitmapStore? = null,
  ) {
@@ -3552,11 +3739,11 @@ index bef22c5..0422a76 100644
              model = ImageRequest.Builder(context)
                  .data(currentUrl)
 -                .size(CoilSize.ORIGINAL)
-+                .size(768)
++                .size(512)
                  .memoryCachePolicy(CachePolicy.ENABLED)
                  .diskCachePolicy(CachePolicy.ENABLED)
                  .networkCachePolicy(CachePolicy.ENABLED)
-@@ -958,213 +798,6 @@ internal fun ThumbnailImage(
+@@ -958,213 +785,6 @@ internal fun ThumbnailImage(
              modifier = Modifier.fillMaxSize(),
          )
  
@@ -4764,6 +4951,49 @@ index 939b962..9f43847 100644
 -        .then(if (visible) Modifier.basicMarquee() else Modifier)
 -}
 +fun Modifier.marqueeWhenVisible(): Modifier = this
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/utils/CoilBitmapLoader.kt b/app/src/main/kotlin/org/grimmoir/lunera/utils/CoilBitmapLoader.kt
+index ed87d87..431c010 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/utils/CoilBitmapLoader.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/utils/CoilBitmapLoader.kt
+@@ -34,7 +34,9 @@ class CoilBitmapLoader(
+         createBitmap(64, 64)
+ 
+     private fun Bitmap.copyIfNeeded(): Bitmap {
+-        return if (isRecycled) {
++        return if (!isRecycled && !isMutable && config == Bitmap.Config.ARGB_8888) {
++            this
++        } else if (isRecycled) {
+             createFallbackBitmap()
+         } else {
+             try {
+@@ -48,8 +50,17 @@ class CoilBitmapLoader(
+     override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> =
+         scope.future(Dispatchers.IO) {
+             try {
+-                val bitmap = BitmapFactory.decodeByteArray(data, 0, data.size)
+-                bitmap?.copyIfNeeded() ?: createFallbackBitmap()
++                // MediaSession needs a small icon, even if the embedded JPEG is 4K.
++                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
++                BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
++                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@future createFallbackBitmap()
++                bounds.inJustDecodeBounds = false
++                var sample = 1
++                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 320) sample *= 2
++                bounds.inSampleSize = sample
++                BitmapFactory.decodeByteArray(data, 0, data.size, bounds) ?: createFallbackBitmap()
++            } catch (_: OutOfMemoryError) {
++                createFallbackBitmap()
+             } catch (e: Exception) {
+                 Timber.tag("CoilBitmapLoader").w(e, "Failed to decode bitmap data")
+                 createFallbackBitmap()
+@@ -60,6 +71,7 @@ class CoilBitmapLoader(
+         scope.future(Dispatchers.IO) {
+             val request = ImageRequest.Builder(context)
+                 .data(uri)
++                .size(256, 256)
+                 .allowHardware(false)
+                 .build()
+ 
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/utils/DataStore.kt b/app/src/main/kotlin/org/grimmoir/lunera/utils/DataStore.kt
 index 8115aa7..7a97ccb 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/utils/DataStore.kt
@@ -5015,24 +5245,65 @@ index c9d6266..b3ddb70 100644
          val volume = volumes.firstOrNull { it.uuid.equals(id, true) || Build.VERSION.SDK_INT >= 30 && it.mediaStoreVolumeName.equals(id, true) }
          val name = volume?.getDescription(context).orEmpty().trim()
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/utils/TrackArtworkProvider.kt b/app/src/main/kotlin/org/grimmoir/lunera/utils/TrackArtworkProvider.kt
-index b2fa6ab..ec54267 100644
+index b2fa6ab..df0a576 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/utils/TrackArtworkProvider.kt
 +++ b/app/src/main/kotlin/org/grimmoir/lunera/utils/TrackArtworkProvider.kt
-@@ -24,7 +24,13 @@ class TrackArtworkProvider : ContentProvider() {
-         val file = File(directory, "$hash.png")
-         if (!file.exists()) {
+@@ -9,7 +9,7 @@ import android.graphics.BitmapFactory
+ import java.io.File
+ class TrackArtworkProvider : ContentProvider() {
+     override fun onCreate() = true
+-    override fun getType(uri: Uri) = "image/png"
++    override fun getType(uri: Uri) = "image/jpeg"
+     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, order: String?): Cursor? = null
+     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+     override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 0
+@@ -21,22 +21,38 @@ class TrackArtworkProvider : ContentProvider() {
+         if (source.scheme != "content" || source.authority != "media") throw java.io.FileNotFoundException()
+         val hash = java.security.MessageDigest.getInstance("SHA-256").digest(uri.toString().toByteArray()).joinToString("") { "%02x".format(it) }
+         val directory = File(ctx.cacheDir, "track-art").apply { mkdirs() }
+-        val file = File(directory, "$hash.png")
+-        if (!file.exists()) {
++        val file = File(directory, "$hash.jpg")
++        if (file.length() == 0L) {
              val retriever = MediaMetadataRetriever()
 -            val art = try { retriever.setDataSource(ctx, source); retriever.embeddedPicture?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } } catch (_: Exception) { null } finally { retriever.release() }
+-            val bitmap = art ?: Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).apply {
 +            val art = try { retriever.setDataSource(ctx, source); retriever.embeddedPicture?.let { bytes ->
 +                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
 +                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
++                if (opts.outWidth <= 0 || opts.outHeight <= 0) return@let null
 +                opts.inJustDecodeBounds = false
++                opts.inPreferredConfig = Bitmap.Config.RGB_565
 +                opts.inSampleSize = 1
-+                while (maxOf(opts.outWidth, opts.outHeight) / opts.inSampleSize > 768) opts.inSampleSize *= 2
-+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) } } catch (_: Exception) { null } finally { retriever.release() }
-             val bitmap = art ?: Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).apply {
++                while (maxOf(opts.outWidth, opts.outHeight) / opts.inSampleSize > 512) opts.inSampleSize *= 2
++                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) } } catch (_: Exception) { null } catch (_: OutOfMemoryError) {
++                throw java.io.FileNotFoundException("Artwork memory limit")
++            } finally { runCatching { retriever.release() } }
++            val bitmap = art ?: Bitmap.createBitmap(192, 192, Bitmap.Config.RGB_565).apply {
                  eraseColor(0xFF303039.toInt())
                  val title = ctx.contentResolver.query(source, arrayOf(android.provider.MediaStore.Audio.Media.TITLE), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }.orEmpty()
+                 val initial = title.trim().takeIf { it.isNotEmpty() }?.let { String(Character.toChars(it.codePointAt(0))).uppercase(java.util.Locale.getDefault()) } ?: "♪"
+                 val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+-                    color = 0xFFE5DFFF.toInt(); textSize = 230f; textAlign = android.graphics.Paint.Align.CENTER
++                    color = 0xFFE5DFFF.toInt(); textSize = 86f; textAlign = android.graphics.Paint.Align.CENTER
+                     typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                 }
+-                android.graphics.Canvas(this).drawText(initial, 256f, 256f - (paint.ascent() + paint.descent()) / 2, paint)
++                android.graphics.Canvas(this).drawText(initial, 96f, 96f - (paint.ascent() + paint.descent()) / 2, paint)
++            }
++            val temp = File(directory, "$hash.tmp")
++            try {
++                val ok = temp.outputStream().buffered().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 86, it) }
++                if (!ok || !temp.renameTo(file)) throw java.io.FileNotFoundException("Cannot cache cover")
++            } finally {
++                bitmap.recycle()
++                temp.delete()
+             }
+-            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+-            bitmap.recycle()
+         }
+         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+     }
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/utils/preset/PresetStore.kt b/app/src/main/kotlin/org/grimmoir/lunera/utils/preset/PresetStore.kt
 index e670efa..06eff07 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/utils/preset/PresetStore.kt
@@ -5046,6 +5317,28 @@ index e670efa..06eff07 100644
                  bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return
              } else {
                  bitmap
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/widget/LuneraWidgetManager.kt b/app/src/main/kotlin/org/grimmoir/lunera/widget/LuneraWidgetManager.kt
+index 37657c1..8fe99fd 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/widget/LuneraWidgetManager.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/widget/LuneraWidgetManager.kt
+@@ -70,7 +70,7 @@ class LuneraWidgetManager @Inject constructor(
+     private var cachedArtworkUri: String? = null
+     private var cachedAlbumArt: Bitmap? = null
+     private var cachedCircularAlbumArt: Bitmap? = null
+-    private val configuredBackgrounds = object : android.util.LruCache<String, Bitmap>(8 * 1024 * 1024) {
++    private val configuredBackgrounds = object : android.util.LruCache<String, Bitmap>(2 * 1024 * 1024) {
+         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+     }
+     private val updateMutex = Mutex()
+@@ -539,7 +539,7 @@ class LuneraWidgetManager @Inject constructor(
+                 BitmapFactory.decodeStream(stream, null, options)
+             }
+             var sampleSize = 1
+-            while (maxOf(options.outWidth, options.outHeight) / sampleSize > 2048) sampleSize *= 2
++            while (maxOf(options.outWidth, options.outHeight) / sampleSize > 768) sampleSize *= 2
+             options.inSampleSize = sampleSize
+             options.inJustDecodeBounds = false
+             options.inPreferredConfig = Bitmap.Config.ARGB_8888
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/widget/WidgetConfig.kt b/app/src/main/kotlin/org/grimmoir/lunera/widget/WidgetConfig.kt
 index d9824e3..9d0800c 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/widget/WidgetConfig.kt
@@ -5378,19 +5671,19 @@ index d29bbdb..a5b8031 100644
          sourceCompatibility = JavaVersion.VERSION_21
          targetCompatibility = JavaVersion.VERSION_21
 diff --git a/changelog.json b/changelog.json
-index 33a2cc3..2424279 100644
+index 33a2cc3..31d193c 100644
 --- a/changelog.json
 +++ b/changelog.json
 @@ -1,8 +1,8 @@
  {
 -  "description": "Lunera 2.1.10.3 · Corrected preview (20116)",
-+  "description": "Lunera Lite 1.0.0 · Compact layout",
++  "description": "Lunera Lite 1.0.0 · Low-memory playback",
    "image": "",
    "changelog": [
 -    {"title":"Library","items":["Focus and Shuffle float above the player again. Navigation folds as you scroll.","Search shows all matches. Close it to return to your place."]},
 -    {"title":"Folders in All Songs","items":["Tap Done at the bottom to apply folder choices without leaving the screen or restarting Lunera."]}
-+    {"title":"Library","items":["Updated to Lunera 2.1.10.3 search and folder controls. Compact spacing and type keep more of the library visible."]},
-+    {"title":"Player","items":["The player uses a plain background or a solid color. Track information changes immediately. Custom home photos remain available without blur."]}
++    {"title":"Playback","items":["Lighter progress updates and bounded artwork decoding. No speculative cover downloads or decoding when opening the player."]},
++    {"title":"Package","items":["Removed the JavaScript runtime for online stream modules. Offline playback and GitHub updates remain available."]}
    ]
  }
 diff --git a/feature/updates/src/main/kotlin/org/grimmoir/lunera/core/updater/InstallPolicy.kt b/feature/updates/src/main/kotlin/org/grimmoir/lunera/core/updater/InstallPolicy.kt
@@ -5505,7 +5798,7 @@ index 3ed013f..d79967e 100644
  
      compileOptions {
 diff --git a/spine/build.gradle.kts b/spine/build.gradle.kts
-index 3b286f0..a4d0c8c 100644
+index 3b286f0..65f351d 100644
 --- a/spine/build.gradle.kts
 +++ b/spine/build.gradle.kts
 @@ -8,7 +8,7 @@ android {
@@ -5517,8 +5810,545 @@ index 3b286f0..a4d0c8c 100644
      }
  
      compileOptions {
+@@ -23,7 +23,6 @@ kotlin {
+ }
+ 
+ dependencies {
+-    implementation(libs.quickjs.kt)
+     implementation(libs.ktor.client.core)
+     implementation(libs.ktor.client.okhttp)
+     implementation(libs.ktor.client.content.negotiation)
+diff --git a/spine/src/main/kotlin/com/music/spine/QuickJsExecutor.kt b/spine/src/main/kotlin/com/music/spine/QuickJsExecutor.kt
+index cbc167b..883eb96 100644
+--- a/spine/src/main/kotlin/com/music/spine/QuickJsExecutor.kt
++++ b/spine/src/main/kotlin/com/music/spine/QuickJsExecutor.kt
+@@ -1,516 +1,12 @@
+ package com.music.spine
+ 
+-import android.util.Log
+-import com.dokar.quickjs.QuickJs
+-import com.dokar.quickjs.binding.AsyncFunctionBinding
+-import com.dokar.quickjs.binding.FunctionBinding
+-import com.dokar.quickjs.binding.define
+-import kotlinx.coroutines.CancellationException
+-import kotlinx.coroutines.Dispatchers
+-import kotlinx.coroutines.sync.Mutex
+-import kotlinx.coroutines.sync.Semaphore
+-import kotlinx.coroutines.sync.withLock
+-import kotlinx.coroutines.sync.withPermit
+-import kotlinx.coroutines.withContext
+-import kotlinx.coroutines.suspendCancellableCoroutine
+-import okhttp3.Call
+-import okhttp3.Callback
+-import okhttp3.MediaType.Companion.toMediaType
+-import okhttp3.OkHttpClient
+-import okhttp3.Request
+-import okhttp3.Response
+-import okhttp3.RequestBody.Companion.toRequestBody
+-import org.json.JSONObject
+-import java.net.URI
+-import java.io.IOException
+-import java.util.concurrent.TimeUnit
+-import kotlin.coroutines.resume
+-import kotlin.coroutines.resumeWithException
+-
++// Lite plays local files only. Never start a JavaScript VM for stream resolution.
+ internal object QuickJsExecutor {
+-    private const val TAG = "SpineDebug"
+-    private const val MAX_MODULES = 12
+-    private const val ENGINES_PER_MODULE = 3
+-    private val httpClient by lazy {
+-        OkHttpClient.Builder()
+-            .connectTimeout(15, TimeUnit.SECONDS)
+-            .readTimeout(15, TimeUnit.SECONDS)
+-            .callTimeout(20, TimeUnit.SECONDS)
+-            .build()
+-    }
+-
+-    private class Pool(source: String, val baseUrl: String) {
+-        val code by lazy { preprocessModuleCode(source) }
+-        val initialization = Mutex()
+-        val permits = Semaphore(ENGINES_PER_MODULE)
+-        val idle = ArrayDeque<QuickJs>()
+-        var initialized = false
+-        var manifest = "{}"
+-        var users = 0
+-        var retired = false
+-    }
+-
+-    // Active exports pin their pool and exclusively lease one VM.
+-    private val engineLock = Any()
+-    private val pools = LinkedHashMap<String, Pool>(16, 0.75f, true)
+-
+-    fun isLoaded(moduleId: String): Boolean = synchronized(engineLock) {
+-        pools[moduleId]?.initialized == true
+-    }
+-
+-    suspend fun loadModule(moduleId: String, jsCode: String, fetchBase: String = ""): Result<String> {
+-        val pool = synchronized(engineLock) {
+-            pools.getOrPut(moduleId) { Pool(jsCode, fetchBase) }.also { it.users++ }
+-        }
+-        return try {
+-            pool.initialization.withLock {
+-                if (!pool.initialized) {
+-                    val engine = newEngine(pool)
+-                    synchronized(engineLock) {
+-                        pool.idle.addLast(engine)
+-                        pool.initialized = true
+-                    }
+-                }
+-            }
+-            Result.success(pool.manifest)
+-        } catch (e: CancellationException) {
+-            throw e
+-        } catch (e: Exception) {
+-            Result.failure(e)
+-        } finally {
+-            release(pool)
+-        }
+-    }
+-
+-    private suspend fun newEngine(pool: Pool): QuickJs = withContext(Dispatchers.Default) {
+-        val qjs = QuickJs.create(Dispatchers.Default)
+-        qjs.maxStackSize = 512 * 1024L
+-        try {
+-            bindConsole(qjs)
+-            bindAsyncFetch(qjs, pool.baseUrl)
+-            qjs.evaluate<String>(POLYFILLS)
+-            val code = pool.code
+-            qjs.evaluate<String>(
+-                """
+-                var __spine_mod = (function() {
+-                    var module = { exports: {} };
+-                    var exports = module.exports;
+-                    var self = {};
+-                    $code
+-                    if (module.exports && (module.exports.searchTracks || module.exports.getTrackStreamUrl)) {
+-                        return module.exports;
+-                    }
+-                    return {};
+-                })();
+-                'ok'
+-                """.trimIndent()
+-            )
+-            val exports = qjs.evaluate<String>("Object.keys(__spine_mod).join(',')")
+-            check(exports.split(',').contains("searchTracks") && exports.split(',').contains("getTrackStreamUrl")) {
+-                "Module must export searchTracks and getTrackStreamUrl"
+-            }
+-            val manifest = qjs.evaluate<String>(
+-                "JSON.stringify({settings: __spine_mod.settings || {}, noStreamCache: !!__spine_mod.noStreamCache})",
+-            )
+-            synchronized(engineLock) { pool.manifest = manifest }
+-            qjs
+-        } catch (e: Throwable) {
+-            qjs.close()
+-            throw e
+-        }
+-    }
+-
+-    suspend fun callExport(moduleId: String, functionName: String, args: List<String>): Result<String> {
+-        val pool = synchronized(engineLock) {
+-            pools[moduleId]?.also { it.users++ }
+-        } ?: return Result.failure(IllegalStateException("Module $moduleId is not loaded"))
+-        return try {
+-            pool.permits.withPermit {
+-                val qjs = synchronized(engineLock) { pool.idle.removeFirstOrNull() } ?: newEngine(pool)
+-                var reusable = false
+-                try {
+-                    val answer = withContext(Dispatchers.Default) {
+-                        val name = JSONObject.quote(functionName)
+-                        check(qjs.evaluate<String>("typeof __spine_mod[$name]") == "function") {
+-                            "$functionName is not exported"
+-                        }
+-                        val arguments = args.joinToString(",")
+-                        qjs.evaluate<String>(
+-                            """
+-                            var __spine_resolved_json = undefined;
+-                            (async function() {
+-                                try {
+-                                    var r = await __spine_mod[$name]($arguments);
+-                                    __spine_resolved_json = typeof r === 'string' ? r : JSON.stringify(r);
+-                                } catch(e) {
+-                                    __spine_resolved_json = JSON.stringify({error: String(e && e.message || e)});
+-                                }
+-                            })();
+-                            """.trimIndent()
+-                        )
+-                        qjs.evaluate<String>("__spine_resolved_json")
+-                    }
+-                    val response = JSONObject(answer)
+-                    check(!response.has("error")) {
+-                        response.optString("error", "Module call failed")
+-                    }
+-                    reusable = true
+-                    Result.success(answer)
+-                } finally {
+-                    synchronized(engineLock) {
+-                        if (reusable && !pool.retired) pool.idle.addLast(qjs) else qjs.close()
+-                    }
+-                }
+-            }
+-        } catch (e: CancellationException) {
+-            throw e
+-        } catch (e: Exception) {
+-            Result.failure(e)
+-        } finally {
+-            release(pool)
+-        }
+-    }
+-
+-    private fun release(pool: Pool) = synchronized(engineLock) {
+-        pool.users--
+-        if (pool.retired && pool.users == 0) closeIdle(pool)
+-        while (pools.size > MAX_MODULES) {
+-            val candidate = pools.entries.firstOrNull { it.value.users == 0 } ?: break
+-            pools.remove(candidate.key)
+-            candidate.value.retired = true
+-            closeIdle(candidate.value)
+-        }
+-    }
+-
+-    private fun closeIdle(pool: Pool) {
+-        while (pool.idle.isNotEmpty()) pool.idle.removeFirst().close()
+-    }
+-
+-    fun unload(moduleId: String) = synchronized(engineLock) {
+-        pools.remove(moduleId)?.let { pool ->
+-            pool.retired = true
+-            closeIdle(pool)
+-        }
+-        Unit
+-    }
+-
+-    fun unloadAll() = synchronized(engineLock) {
+-        pools.values.forEach { pool -> pool.retired = true; closeIdle(pool) }
+-        pools.clear()
+-    }
+-
+-    private fun preprocessModuleCode(jsCode: String): String {
+-        val code = jsCode.trim()
+-
+-        val exportPattern = Regex("""^export\s+const\s+\w+\s*=\s*`""")
+-        val exportMatch = exportPattern.find(code)
+-        if (exportMatch != null) {
+-            Log.d(TAG, "  Detected template literal export, extracting content...")
+-            val contentStart = exportMatch.range.last + 1
+-            var i = contentStart
+-            while (i < code.length) {
+-                if (code[i] == '\\' && i + 1 < code.length) {
+-                    i += 2
+-                    continue
+-                }
+-                if (code[i] == '`') {
+-                    val extracted = code.substring(contentStart, i).trim()
+-                    Log.d(TAG, "  ✓ Extracted template literal: ${extracted.length} chars")
+-                    return extracted
+-                }
+-                i++
+-            }
+-            Log.w(TAG, "  Template literal not closed, falling through to regex preprocess")
+-        }
+-
+-        var result = code
+-        result = result.replace(Regex("""\bexport\s+default\s+(?=function|class|const|let|var|async)"""), "")
+-        result = result.replace(Regex("""\bexport\s+(const|let|var|function|class|async)\b"""), "$1")
+-        result = result.replace(Regex("""\bexport\s*\{[^}]*\}\s*;?"""), "")
+-        return result
+-    }
+-
+-    private fun bindConsole(qjs: QuickJs) {
+-        qjs.define("console") {
+-            function("log", object : FunctionBinding<Unit> {
+-                override fun invoke(args: Array<Any?>) {
+-                    Log.d(TAG, "[JS] ${args.joinToString(" ") { it?.toString() ?: "null" }}")
+-                }
+-            })
+-            function("error", object : FunctionBinding<Unit> {
+-                override fun invoke(args: Array<Any?>) {
+-                    Log.e(TAG, "[JS-ERR] ${args.joinToString(" ") { it?.toString() ?: "null" }}")
+-                }
+-            })
+-            function("warn", object : FunctionBinding<Unit> {
+-                override fun invoke(args: Array<Any?>) {
+-                    Log.w(TAG, "[JS-WARN] ${args.joinToString(" ") { it?.toString() ?: "null" }}")
+-                }
+-            })
+-            function("info", object : FunctionBinding<Unit> {
+-                override fun invoke(args: Array<Any?>) {
+-                    Log.i(TAG, "[JS-INFO] ${args.joinToString(" ") { it?.toString() ?: "null" }}")
+-                }
+-            })
+-        }
+-    }
+-
+-    private suspend fun bindAsyncFetch(qjs: QuickJs, fetchBase: String) {
+-        qjs.define("__spine") {
+-            asyncFunction("fetch", object : AsyncFunctionBinding<String> {
+-                override suspend fun invoke(args: Array<Any?>): String {
+-                    val rawUrl = args[0]?.toString() ?: throw IllegalArgumentException("fetch requires a URL")
+-                    val method = args[1]?.toString() ?: "GET"
+-                    val headersJson = args[2]?.toString() ?: "{}"
+-                    val body = args[3]?.toString()
+-                    val url = resolveUrl(rawUrl, fetchBase)
+-
+-
+-                    val (statusCode, responseBody) = fetchUrl(url, method, headersJson, body)
+-
+-                    val respObj = org.json.JSONObject().apply {
+-                        put("status", statusCode)
+-                        put("ok", statusCode in 200..299)
+-                        put("body", responseBody)
+-                    }
+-                    return respObj.toString()
+-                }
+-            })
+-            asyncFunction("setTimeout", object : AsyncFunctionBinding<String> {
+-                override suspend fun invoke(args: Array<Any?>): String {
+-                    val ms = args.getOrNull(1)?.toString()?.toLongOrNull() ?: 0L
+-                    kotlinx.coroutines.delay(ms)
+-                    return "0"
+-                }
+-            })
+-            asyncFunction("clearTimeout", object : AsyncFunctionBinding<String> {
+-                override suspend fun invoke(args: Array<Any?>): String {
+-                    return "ok"
+-                }
+-            })
+-        }
+-        qjs.evaluate<Unit>(
+-            """
+-            var fetch = async function(url, options) {
+-                var method = 'GET';
+-                var headers = '{}';
+-                var body = null;
+-                if (options) {
+-                    method = options.method || 'GET';
+-                    if (options.headers) {
+-                        if (typeof options.headers === 'string') {
+-                            headers = options.headers;
+-                        } else {
+-                            try { headers = JSON.stringify(options.headers); } catch(e) { headers = '{}'; }
+-                        }
+-                    }
+-                    if (options.body !== undefined && options.body !== null) {
+-                        body = typeof options.body === 'string' ? options.body : JSON.stringify(options.body);
+-                    }
+-                    if (options.signal && options.signal.aborted) {
+-                        throw new Error('Aborted');
+-                    }
+-                }
+-                var raw = JSON.parse(await __spine.fetch(url, method, headers, body));
+-                var respBody = raw.body;
+-                return {
+-                    ok: raw.ok,
+-                    status: raw.status,
+-                    statusText: raw.ok ? 'OK' : 'Error',
+-                    json: function() { try { return JSON.parse(respBody); } catch(e) { throw new Error('Invalid JSON: ' + respBody.substring(0, 200)); } },
+-                    text: function() { return respBody; },
+-                    arrayBuffer: function() { throw new Error('Not implemented'); },
+-                    clone: function() { return this; },
+-                    headers: { get: function(k) { return null; } }
+-                };
+-            };
+-
+-            var setTimeout = async function(fn, ms) {
+-                await __spine.setTimeout(null, ms || 0);
+-                if (typeof fn === 'function') fn();
+-                return 0;
+-            };
+-            var clearTimeout = function(id) {};
+-            """.trimIndent()
+-        )
+-    }
+-
+-    private fun resolveUrl(url: String, base: String): String {
+-        return if (base.isEmpty()) url else URI(base.trimEnd('/') + "/").resolve(url).toString()
+-    }
+-
+-    private suspend fun fetchUrl(url: String, method: String, headersJson: String, body: String?): Pair<Int, String> {
+-        return try {
+-            val builder = Request.Builder()
+-                .url(url)
+-
+-            var hasUserAgent = false
+-            try {
+-                val headersObj = JSONObject(headersJson)
+-                for (key in headersObj.keys()) {
+-                    val value = headersObj.optString(key, "")
+-                    builder.header(key, value)
+-                    if (key.equals("user-agent", ignoreCase = true)) hasUserAgent = true
+-                }
+-            } catch (_: Exception) {
+-                // Malformed headers must not prevent the request from using the default User-Agent.
+-            }
+-
+-            if (!hasUserAgent) {
+-                builder.header(
+-                    "User-Agent",
+-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+-                )
+-            }
+-
+-            val mediaType = (builder.build().header("Content-Type") ?: "application/json; charset=utf-8").toMediaType()
+-            when (method.uppercase(java.util.Locale.ROOT)) {
+-                "POST" -> {
+-                    builder.post((body ?: "").toRequestBody(mediaType))
+-                }
+-                "PUT" -> {
+-                    builder.put((body ?: "").toRequestBody(mediaType))
+-                }
+-                "PATCH" -> builder.patch((body ?: "").toRequestBody(mediaType))
+-                "DELETE" -> builder.delete(body?.toRequestBody(mediaType))
+-                "HEAD" -> builder.head()
+-                else -> builder.get()
+-            }
+-
+-            suspendCancellableCoroutine { continuation ->
+-                val call = httpClient.newCall(builder.build())
+-                continuation.invokeOnCancellation { call.cancel() }
+-                call.enqueue(object : Callback {
+-                    override fun onFailure(call: Call, error: IOException) {
+-                        if (continuation.isActive) continuation.resumeWithException(error)
+-                    }
+-
+-                    override fun onResponse(call: Call, response: Response) {
+-                        try {
+-                            val result = response.use { it.code to it.body.string() }
+-                            if (continuation.isActive) continuation.resume(result)
+-                        } catch (error: Exception) {
+-                            if (continuation.isActive) continuation.resumeWithException(error)
+-                        }
+-                    }
+-                })
+-            }
+-        } catch (error: CancellationException) {
+-            throw error
+-        } catch (e: Exception) {
+-            Log.e(TAG, "    fetch FAILED: $method $url — ${e.message}", e)
+-            throw e
+-        }
+-    }
+-
+-    private const val POLYFILLS = """
+-        if (typeof AbortController === 'undefined') {
+-            var AbortController = function() { this.signal = { aborted: false }; };
+-            AbortController.prototype.abort = function() { this.signal.aborted = true; };
+-        }
+-
+-        if (typeof Object.assign !== 'function') {
+-            Object.assign = function(target) {
+-                if (target == null) throw new TypeError('Cannot convert undefined or null to object');
+-                var to = Object(target);
+-                for (var i = 1; i < arguments.length; i++) {
+-                    var source = arguments[i];
+-                    if (source != null) {
+-                        for (var key in source) {
+-                            if (Object.prototype.hasOwnProperty.call(source, key)) {
+-                                to[key] = source[key];
+-                            }
+-                        }
+-                    }
+-                }
+-                return to;
+-            };
+-        }
+-
+-        if (typeof Promise.any !== 'function') {
+-            Promise.any = function(promises) {
+-                return new Promise(function(resolve, reject) {
+-                    var errors = [];
+-                    var remaining = promises.length;
+-                    if (remaining === 0) { reject(new AggregateError([], 'All promises were rejected')); return; }
+-                    promises.forEach(function(p, i) {
+-                        Promise.resolve(p).then(resolve, function(e) {
+-                            errors[i] = e;
+-                            remaining--;
+-                            if (remaining === 0) reject(new AggregateError(errors, 'All promises were rejected'));
+-                        });
+-                    });
+-                });
+-            };
+-        }
+-
+-        if (typeof Promise.allSettled !== 'function') {
+-            Promise.allSettled = function(promises) {
+-                return Promise.all(promises.map(function(p) {
+-                    return Promise.resolve(p).then(
+-                        function(value) { return { status: 'fulfilled', value: value }; },
+-                        function(reason) { return { status: 'rejected', reason: reason }; }
+-                    );
+-                }));
+-            };
+-        }
+-
+-        if (typeof AggregateError === 'undefined') {
+-            var AggregateError = function(errors, message) {
+-                this.errors = errors;
+-                this.message = message || '';
+-                this.name = 'AggregateError';
+-            };
+-            AggregateError.prototype = Object.create(Error.prototype);
+-        }
+-
+-        if (typeof atob === 'undefined') {
+-            var atob = function(input) {
+-                var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
+-                var str = String(input).replace(/=+$/, '');
+-                var output = '';
+-                for (var bc = 0, bs, buffer, idx = 0; buffer = str.charAt(idx++); ~buffer && (bs = bc % 4 ? bs * 64 + buffer : buffer, bc++ % 4) ? output += String.fromCharCode(255 & bs >> (-2 * bc & 6)) : 0) {
+-                    buffer = chars.indexOf(buffer);
+-                }
+-                return output;
+-            };
+-        }
+-
+-        if (typeof setTimeout === 'undefined') {
+-            var __spine_timers = {};
+-            var __spine_timer_id = 0;
+-            var setTimeout = function(fn, ms) {
+-                var id = ++__spine_timer_id;
+-                __spine_timers[id] = { fn: fn, ms: ms || 0 };
+-                return id;
+-            };
+-            var clearTimeout = function(id) {
+-                if (__spine_timers[id]) delete __spine_timers[id];
+-            };
+-        }
+-        if (typeof clearTimeout === 'undefined') {
+-            var clearTimeout = function(id) {
+-                if (typeof __spine_timers !== 'undefined' && __spine_timers[id]) delete __spine_timers[id];
+-            };
+-        }
+-
+-        if (typeof URL === 'undefined') {
+-            var URL = function(url, base) {
+-                this.href = url;
+-                try {
+-                    var a = url.replace(/^[^:]+:/, 'http:');
+-                    var match = a.match(/^\/\/([^/]+)(\/.*)?$/);
+-                    if (match) {
+-                        this.hostname = match[1];
+-                        this.pathname = match[2] || '/';
+-                    } else {
+-                        var m2 = a.match(/^https?:\/\/([^/]+)(\/.*)?$/);
+-                        if (m2) { this.hostname = m2[1]; this.pathname = m2[2] || '/'; }
+-                    }
+-                } catch(e) {
+-                    // Keep the default URL fields when this address cannot be parsed.
+-                }
+-            };
+-        }
+-    """
++    fun isLoaded(moduleId: String) = false
++    suspend fun loadModule(moduleId: String, jsCode: String, fetchBase: String = ""): Result<String> =
++        Result.failure(UnsupportedOperationException("Streaming modules are unavailable in Lite"))
++    suspend fun callExport(moduleId: String, functionName: String, args: List<String>): Result<String> =
++        Result.failure(UnsupportedOperationException("Streaming modules are unavailable in Lite"))
++    fun unload(moduleId: String) = Unit
++    fun unloadAll() = Unit
+ }
 diff --git a/version.properties b/version.properties
-index c325c57..356d1b5 100644
+index c325c57..76c1404 100644
 --- a/version.properties
 +++ b/version.properties
 @@ -1,5 +1,5 @@
@@ -5531,4 +6361,4 @@ index c325c57..356d1b5 100644
 +VERSION_MINOR=0
 +VERSION_PATCH=0
 +VERSION_REVISION=0
-+VERSION_CODE=10
++VERSION_CODE=11

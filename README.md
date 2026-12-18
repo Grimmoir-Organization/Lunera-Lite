@@ -1,14 +1,14 @@
 # Lunera Lite 1.0.0
 
-Lunera Lite is an Android 6+ compatibility build of [Lunera 2.1.10.3](https://github.com/Grimmoir-Organization/Lunera/tree/0b0945efb1b36f261752efa123239ebd96418c1c). It uses the same Compose screens and resources. The earlier separate Java layouts are retired. The Android application ID remains `org.grimmoir.luneralite`. Stable build 10 uses a compact layout and a flat player background.
+Lunera Lite is an Android 6+ compatibility build of [Lunera 2.1.10.3](https://github.com/Grimmoir-Organization/Lunera/tree/0b0945efb1b36f261752efa123239ebd96418c1c). It uses the same Compose screens and resources. The earlier separate Java layouts are retired. The Android application ID remains `org.grimmoir.luneralite`. Build 11 uses a compact layout and a flat player background.
 
 ## Updating Lite
 
-On builds 8 and 9, open Settings → Software Update and tap Check for updates. If using build 7, install this signed APK manually once. Build 7 does not discover higher builds of the same version. Do not uninstall or clear app data.
+On builds 8 through 10, open Settings → Software Update and tap Check for updates. If using build 7, install this signed APK manually once. Build 7 does not discover higher builds of the same version. Do not uninstall or clear app data.
 
 Settings → Software Update includes manual checks, automatic checks, notifications and a pre-release switch. New installs check stable releases by default. Lite checks [its own GitHub releases](https://github.com/Grimmoir-Organization/Lunera-Lite/releases) every six hours when connected. Android may defer scheduled checks to conserve battery. Later snoozes the current offer for 24 hours. Music playback works offline.
 
-Tags such as `v1.0.0-build.10` compare by version first, then by numeric Android build code. Attach a universal `Lunera-Lite-*.apk` and optionally `changelog.json`. Lite checks the package, signing certificate, increasing version code and matching release identity before handing the APK to Android for installation.
+Tags such as `v1.0.0-build.11` compare by version first, then by numeric Android build code. Attach a universal `Lunera-Lite-*.apk` and optionally `changelog.json`. Lite checks the package, signing certificate, increasing version code and matching release identity before handing the APK to Android for installation.
 
 ## Moving from build 6 or earlier
 
@@ -28,7 +28,7 @@ Lite attempts to match favourites and playlists by local MediaStore ID during sc
 
 - The library listens for audio changes. Opening the app can refresh the library after 15 minutes. Changes to unrelated files no longer trigger a scan. A scan already in progress may finish after Home is pressed. A new scan requested while the app is hidden waits for its return.
 - A paused, unbound player becomes eligible for shutdown after one minute. Background playback continues while playing. The local playback buffer targets 4 to 10 seconds. The audio chain skips BPM analysis, streaming stall detection and automatic DJ processing.
-- Lite omits tab and screen transitions, list stretch, press bounce, album and icon transitions, and scrolling titles. The full player leaves composition when collapsed. Custom home photos are decoded at a target of 540 × 960 without a blur pass. Artwork memory cache is limited to 8% of the heap or 16 MiB, whichever is smaller, and 5.5% on devices flagged as low RAM.
+- Lite omits tab and screen transitions, list stretch, press bounce, album and icon transitions, and scrolling titles. The full player leaves composition when collapsed. Custom home photos are decoded at a target of 540 × 960 without a blur pass. Android 6–7 and low-RAM devices cap the image cache at 4.5% of the heap or 6 MiB, whichever is smaller. Other devices use up to 8% or 16 MiB.
 
 ## Lower rendering overhead
 
