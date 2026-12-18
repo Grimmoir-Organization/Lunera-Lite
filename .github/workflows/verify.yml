@@ -1,0 +1,40 @@
+name: Signed Lite verification and performance
+on:
+  push:
+    branches: [marshmallow-check]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [upgrade, fresh, frames]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify signed payload and exercise Lite
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TEST: ${{ matrix.test }}
+          PKG: org.grimmoir.luneralite
+        run: |
+          set -euo pipefail
+          bash payload.sh
+          if [ "$TEST" != fresh ]; then
+            export API=23 ABI=x86
+            curl -fsSL https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.0.0-build.9/Lunera-Lite-1.0.0.apk -o old.apk
+            echo '00f9e0069f6617fc0ce7ccb77449b85a7ce0d535e607d19c549a8af6dab22f4e  old.apk' | sha256sum -c -
+          else
+            export API=30 ABI=x86_64
+          fi
+          if [ "$TEST" = frames ]; then
+            bash tests/frames.sh
+          else
+            cat tests/check.sh tests/extra.sh > /tmp/smoke.sh
+            bash /tmp/smoke.sh
+          fi
