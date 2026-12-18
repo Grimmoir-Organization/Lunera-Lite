@@ -686,7 +686,7 @@ index c149611..25bb875 100644
      private val preview = MutableStateFlow<Boolean?>(null)
      private fun prefs(context: Context) =
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/core/updater/LuneraUpdater.kt b/app/src/main/kotlin/org/grimmoir/lunera/core/updater/LuneraUpdater.kt
-index 4a38b6e..a5ee432 100644
+index 4a38b6e..528378d 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/core/updater/LuneraUpdater.kt
 +++ b/app/src/main/kotlin/org/grimmoir/lunera/core/updater/LuneraUpdater.kt
 @@ -26,7 +26,7 @@ import androidx.lifecycle.Lifecycle
@@ -724,26 +724,15 @@ index 4a38b6e..a5ee432 100644
  
  const val KEY_LAST_NOTIFIED_TAG = "last_notified_update_tag"
  
-@@ -661,8 +662,8 @@ private val noticeState by lazy {
+@@ -661,7 +662,7 @@ private val noticeState by lazy {
      val tag = prefs.decodeString("release_tag", "").orEmpty()
      val preview = prefs.decodeBool("release_preview", false)
      androidx.compose.runtime.mutableStateOf(
 -        if (prefs.decodeBool(KEY_UPDATE_AVAILABLE, false) && isNewerVersion(tag, BuildConfig.VERSION_NAME) &&
--            (!preview || prefs.decodeBool(KEY_BETA_UPDATES, false))) ReleaseNotice(tag, preview) else null
 +        if (prefs.decodeBool(KEY_UPDATE_AVAILABLE, false) && isNewerVersion(tag, installedLiteTag) &&
-+            (!preview || prefs.decodeBool(KEY_BETA_UPDATES, true))) ReleaseNotice(tag, preview) else null
+             (!preview || prefs.decodeBool(KEY_BETA_UPDATES, false))) ReleaseNotice(tag, preview) else null
      )
  }
- 
-@@ -709,7 +710,7 @@ fun getLastCheckedTime(context: Context): String =
-     updatePrefs().decodeString(KEY_LAST_CHECKED_TIME, "") ?: ""
- 
- fun getBetaUpdatesSetting(context: Context): Boolean =
--    updatePrefs().decodeBool(KEY_BETA_UPDATES, false)
-+    updatePrefs().decodeBool(KEY_BETA_UPDATES, true)
- 
- fun saveBetaUpdatesSetting(context: Context, enabled: Boolean) {
-     updatePrefs().encode(KEY_BETA_UPDATES, enabled)
 @@ -725,6 +726,10 @@ private fun formatGitHubDate(githubDate: String): String = try {
      githubDate
  }
@@ -1460,6 +1449,19 @@ index 978de00..cc4ad98 100644
      suspendCancellableCoroutine { cont ->
          val bmp = ensureBitmap()
          val launched = try {
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/FlamingoLyrics.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/FlamingoLyrics.kt
+index 3eb68dc..c6cacbd 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/FlamingoLyrics.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/FlamingoLyrics.kt
+@@ -55,7 +55,7 @@ fun FlamingoLyrics(
+     LaunchedEffect(lines, isSynced) {
+         if (!isSynced) return@LaunchedEffect
+         while (true) {
+-            withFrameNanos { }
++            kotlinx.coroutines.delay(250L)
+             val position = playhead()
+             current.intValue = primaryLyricLineIndex(lines, position)
+         }
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/GlassEffect.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/GlassEffect.kt
 index f1c026c..1f72143 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/GlassEffect.kt
@@ -1974,8 +1976,87 @@ index 1824270..a6b4c86 100644
              val height = size.height * fraction
              drawRoundRect(color, Offset(i * (barWidth + 4.dp).toPx(), size.height - height),
                  size.copy(width = barWidth.toPx(), height = height), radius)
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/SeededHeroChrome.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/SeededHeroChrome.kt
+index ae212ff..a19270d 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/SeededHeroChrome.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/SeededHeroChrome.kt
+@@ -271,27 +271,8 @@ fun rememberDetailChromeEntrance(
+     iconCount: Int = 3,
+     startDelayMillis: Int = Motion.MorphEnterMillis,
+ ): DetailChromeEntrance {
+-    val container = remember { Animatable(0f) }
+-    val backIcon = remember { Animatable(0f) }
+-    val icons = remember(iconCount) { List(iconCount) { Animatable(0f) } }
+-    LaunchedEffect(startDelayMillis, icons) {
+-        delay(startDelayMillis.toLong())
+-        launch {
+-            container.animateTo(
+-                1f,
+-                spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
+-            )
+-        }
+-        launch { backIcon.animateTo(1f, tween(200)) }
+-        icons.forEachIndexed { index, state ->
+-            launch {
+-                delay(40L * (index + 1))
+-                state.animateTo(1f, tween(200))
+-            }
+-        }
+-    }
+-    return remember(container, backIcon, icons) {
+-        DetailChromeEntrance(container, backIcon, icons)
++    return remember(iconCount) {
++        DetailChromeEntrance(Animatable(1f), Animatable(1f), List(iconCount) { Animatable(1f) })
+     }
+ }
+ 
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/Skeletons.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/Skeletons.kt
+index 4d2b340..c7d7405 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/Skeletons.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/Skeletons.kt
+@@ -46,39 +46,10 @@ private val LineShape = RoundedCornerShape(4.dp)
+ private val TitleWidths = listOf(0.68f, 0.46f, 0.58f, 0.74f, 0.52f)
+ private val SubtitleWidths = listOf(0.34f, 0.44f, 0.27f, 0.38f, 0.31f)
+ 
+-/**
+- * One placeholder block, with a highlight sweeping across it.
+- *
+- * The sweep is read inside the draw block rather than the composable body: a
+- * screenful of these would otherwise recompose on every animation frame, and
+- * all any of them needs per frame is a fresh gradient.
+- */
+ @Composable
+ fun ShimmerBox(modifier: Modifier = Modifier, shape: Shape = BlockShape) {
+     val base = AppTheme.colorScheme.surfaceVariant
+-    val highlight = AppTheme.colorScheme.onSurfaceVariant
+-        .copy(alpha = 0.16f)
+-        .compositeOver(base)
+-    val sweep = rememberInfiniteTransition(label = "skeleton").animateFloat(
+-        initialValue = 0f,
+-        targetValue = 1f,
+-        animationSpec = infiniteRepeatable(tween(SHIMMER_PERIOD_MS, easing = LinearEasing)),
+-        label = "sweep",
+-    )
+-    Box(
+-        modifier
+-            .clip(shape)
+-            .drawWithCache {
+-                val band = size.width * 0.5f
+-                val startX = -band + sweep.value * (size.width + band * 2)
+-                val brush = Brush.horizontalGradient(
+-                    colors = listOf(base, highlight, base),
+-                    startX = startX,
+-                    endX = startX + band,
+-                )
+-                onDrawBehind { drawRect(brush) }
+-            },
+-    )
++    Box(modifier.clip(shape).drawWithCache { onDrawBehind { drawRect(base) } })
+ }
+ 
+ /** A placeholder for one line of text, sized as a fraction of its parent. */
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/SymbolIcon.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/SymbolIcon.kt
-index d07839a..3fdba25 100644
+index d07839a..03713ea 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/SymbolIcon.kt
 +++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/SymbolIcon.kt
 @@ -90,71 +90,17 @@ fun SymbolIcon(
@@ -2056,6 +2137,26 @@ index d07839a..3fdba25 100644
          contentDescription = contentDescription,
      )
  }
+@@ -178,9 +124,7 @@ fun DownloadRingIcon(
+ ) {
+     val color = if (tint.isSpecified) tint else IosTheme.tint
+     val target = download?.takeIf { it.percentDownloaded >= 0f }?.let { it.percentDownloaded / 100f }
+-    val progress by animateFloatAsState(target ?: 0f, label = "downloadProgress")
+-    val spin = androidx.compose.animation.core.rememberInfiniteTransition(label = "downloadSpin")
+-        .animateFloat(0f, 360f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1000, easing = androidx.compose.animation.core.LinearEasing)), label = "spin")
++    val progress = target ?: 0f
+     androidx.compose.foundation.layout.Box(modifier.size(size), contentAlignment = Alignment.Center) {
+         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+             val stroke = 2.dp.toPx()
+@@ -190,7 +134,7 @@ fun DownloadRingIcon(
+             drawArc(color.copy(alpha = 0.25f), 0f, 360f, false, topLeft, arcSize, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+             drawArc(
+                 color,
+-                if (target == null) spin.value - 90f else -90f,
++                -90f,
+                 if (target == null) 90f else 360f * progress,
+                 false, topLeft, arcSize,
+                 style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/TopFadeBlur.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/TopFadeBlur.kt
 index 523e3f5..5914e58 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/TopFadeBlur.kt
@@ -2210,6 +2311,47 @@ index fd55a0e..52b3e1e 100644
  
  private class LayerBackdropElement(
      val backdrop: LayerBackdrop,
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/flamingo/FlamingoLyricView.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/flamingo/FlamingoLyricView.kt
+index ccd6924..9d030a3 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/component/flamingo/FlamingoLyricView.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/component/flamingo/FlamingoLyricView.kt
+@@ -174,7 +174,7 @@ fun YosLyricView(
+             LaunchedEffect(isTtmlLyrics, lrcEntries) {
+                 while (isTtmlLyrics) {
+                     ttmlLiveTime.intValue = liveTimeLambda()
+-                    androidx.compose.runtime.withFrameNanos { }
++                    kotlinx.coroutines.delay(250L)
+                 }
+             }
+         }
+@@ -569,7 +569,7 @@ fun LazyItemScope.LyricItem(
+             LaunchedEffect(isCurrentLambda()) {
+                 liveTime.intValue = liveTimeLambda()
+                 if (isCurrentLambda()) while (true) {
+-                    androidx.compose.runtime.withFrameNanos { }
++                    kotlinx.coroutines.delay(250L)
+                     liveTime.intValue = liveTimeLambda()
+                 }
+             }
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/ios/compat/IosCompat.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/ios/compat/IosCompat.kt
+index 466021a..395aff0 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/ios/compat/IosCompat.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/ios/compat/IosCompat.kt
+@@ -289,13 +289,7 @@ fun LinearProgressIndicator(
+ ) {
+     val tint = if (color.isSpecified) color else IosTheme.tint
+     val track = if (trackColor.isSpecified) trackColor else IosTheme.colors.systemGray5
+-    val transition = rememberInfiniteTransition(label = "LinearProgress")
+-    val animationProgress by transition.animateFloat(
+-        initialValue = 0f,
+-        targetValue = 1f,
+-        animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing)),
+-        label = "LinearProgressAnimation",
+-    )
++    val animationProgress = 0.5f
+     Canvas(
+         modifier
+             .fillMaxWidth()
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/AppleMiniPlayer.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/AppleMiniPlayer.kt
 index ef87195..d4271e3 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/AppleMiniPlayer.kt
@@ -2265,10 +2407,27 @@ index 22a76c2..03043fb 100644
          session.connection.mediaMetadata.collect { metadata ->
              if (metadata != null && metadata.id != session.stream.mediaId) state.close()
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/MiniPlayer.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/MiniPlayer.kt
-index 6fe5ebe..d25585f 100644
+index 6fe5ebe..56051bc 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/player/MiniPlayer.kt
 +++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/player/MiniPlayer.kt
-@@ -719,7 +719,7 @@ private fun NewMiniPlayerSongInfo(
+@@ -240,7 +240,6 @@ private fun NewMiniPlayer(
+     val miniPlayerBackground by rememberEnumPreference(MiniPlayerBackgroundStyleKey, defaultValue = PlayerBackgroundStyle.DEFAULT)
+     val miniPlayerWaveform by rememberPreference(MiniPlayerWaveformKey, defaultValue = false)
+     val isPlaying by playerConnection.isPlaying.collectAsStateWithLifecycle()
+-    val waveFraction = rememberPlaybackFraction(playerConnection.player, isPlaying)
+ 
+     val playbackState by playerConnection.playbackState.collectAsStateWithLifecycle()
+     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
+@@ -456,7 +455,7 @@ private fun NewMiniPlayer(
+                     if (miniPlayerWaveform) {
+                         Spacer(modifier = Modifier.height(2.dp))
+                         ScrollingWaveformSeekBar(
+-                            progress = { waveFraction.value },
++                            progress = { progressState.progress },
+                             onSeek = { f ->
+                                 val d = playerConnection.player.duration
+                                 if (d > 0L) playerConnection.player.seekTo((f * d).toLong())
+@@ -719,7 +718,7 @@ private fun NewMiniPlayerSongInfo(
                  fontWeight = FontWeight.Medium,
                  maxLines = 1,
                  overflow = TextOverflow.Ellipsis,
@@ -2277,7 +2436,7 @@ index 6fe5ebe..d25585f 100644
              )
              Row(
                  horizontalArrangement = Arrangement.SpaceBetween,
-@@ -733,7 +733,7 @@ private fun NewMiniPlayerSongInfo(
+@@ -733,7 +732,7 @@ private fun NewMiniPlayerSongInfo(
                          fontSize = 12.sp,
                          maxLines = 1,
                          overflow = TextOverflow.Ellipsis,
@@ -2286,7 +2445,7 @@ index 6fe5ebe..d25585f 100644
                      )
                  }
              }
-@@ -1038,7 +1038,7 @@ private fun LegacyMiniMediaInfo(
+@@ -1038,7 +1037,7 @@ private fun LegacyMiniMediaInfo(
                  fontWeight = FontWeight.Bold,
                  maxLines = 1,
                  overflow = TextOverflow.Ellipsis,
@@ -3886,6 +4045,97 @@ index df39b77..6232430 100644
  import dagger.hilt.android.lifecycle.HiltViewModel
  import dagger.hilt.android.qualifiers.ApplicationContext
  import kotlinx.coroutines.CancellationException
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/library/LocalSongsScreen.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/library/LocalSongsScreen.kt
+index 8ad6cc1..8f19845 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/library/LocalSongsScreen.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/library/LocalSongsScreen.kt
+@@ -165,14 +165,8 @@ fun LocalSongsScreen(
+         }
+     }
+ 
+-    val listAlpha = remember { Animatable(if (loading && audioPermission.granted) 0f else 1f) }
+-    LaunchedEffect(loading, showProgress, audioPermission.granted) {
+-        if (!loading || showProgress || !audioPermission.granted) listAlpha.animateTo(1f, tween(140))
+-    }
+     val lazyListState = rememberLazyListState()
+     val scope = rememberCoroutineScope()
+-    val pulse = remember { Animatable(0f) }
+-    var focusedId by remember { mutableStateOf<String?>(null) }
+     var focusJob by remember { mutableStateOf<Job?>(null) }
+     val folders by viewModel.folders.collectAsStateWithLifecycle()
+     val songIds = remember(visibleSongs) { visibleSongs.map { it.id } }
+@@ -181,9 +175,7 @@ fun LocalSongsScreen(
+         val id = mediaMetadata?.id ?: lastPlayed
+         if (!detail && target == null && id != null) folders.firstOrNull { id in it.songIds } else null
+     }
+-    val highlightColor = AppTheme.colorScheme.primary
+ 
+-    val hazeState = remember { HazeState() }
+     val pageInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
+     val sideInset = pageInsets.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current)
+ 
+@@ -217,11 +209,6 @@ fun LocalSongsScreen(
+         val row = (target?.rowIndex ?: return@LaunchedEffect) + if (detail) 1 else 0
+         lazyListState.scrollToItem(row, -((lazyListState.layoutInfo.viewportEndOffset - lazyListState.layoutInfo.beforeContentPadding).coerceAtLeast(0) / 4))
+         if (opening) {
+-            focusedId = target?.songId
+-            pulse.snapTo(1f)
+-            delay(550)
+-            pulse.animateTo(0f)
+-            focusedId = null
+             opening = false
+         }
+     }
+@@ -244,20 +231,13 @@ fun LocalSongsScreen(
+         } else if (position != null) {
+             focusJob?.cancel()
+             focusJob = scope.launch {
+-                pulse.snapTo(0f)
+-                focusedId = null
+                 if (kotlin.math.abs(lazyListState.firstVisibleItemIndex - position.rowIndex) > 12) {
+                     lazyListState.scrollToItem((position.rowIndex - 2).coerceAtLeast(0))
+                 }
+                 val headerPx = if (detail) with(lazyListState.layoutInfo) {
+                     visibleItemsInfo.firstOrNull { it.key == "collection_controls" }?.size
+                 } ?: 0 else 0
+-                lazyListState.animateScrollToItem(position.rowIndex + (if (detail) 1 else 0), -headerPx)
+-                focusedId = position.songId
+-                pulse.snapTo(1f)
+-                delay(120)
+-                pulse.animateTo(0f, tween(600))
+-                focusedId = null
++                lazyListState.scrollToItem(position.rowIndex + (if (detail) 1 else 0), -headerPx)
+             }
+         }
+     }
+@@ -315,7 +295,7 @@ fun LocalSongsScreen(
+             LazyColumn(
+                 state = if (finding) resultState else lazyListState,
+                 overscrollEffect = null,
+-                modifier = Modifier.fillMaxWidth().weight(1f).graphicsLayer { alpha = listAlpha.value }.hazeSource(hazeState),
++                modifier = Modifier.fillMaxWidth().weight(1f),
+             ) {
+                 item(key = "header", contentType = "header") {
+                     Column(Modifier.fillMaxWidth().padding(horizontal = AppleTokens.Gutter)) {
+@@ -412,10 +392,6 @@ fun LocalSongsScreen(
+                             .fillMaxWidth()
+                             // Keep the final menus reachable when the list cannot scroll any farther.
+                             .padding(end = if (!finding && index >= displayed.size - 3) 72.dp else 0.dp)
+-                            .drawWithContent {
+-                                drawContent()
+-                                if (focusedId == song.id) drawRoundRect(highlightColor.copy(alpha = 0.28f * pulse.value), cornerRadius = CornerRadius(14.dp.toPx()))
+-                            }
+                             .bounceClick {
+                                 if (finding) keyboard?.hide()
+                                 if (song.id == mediaMetadata?.id && AllSongsPolicy.sameQueue(songIds, playerConnection.player.mediaItemCount) {
+@@ -451,7 +427,6 @@ fun LocalSongsScreen(
+             lazyListState = lazyListState,
+             icon = R.drawable.shuffle,
+             onClick = { shuffleSongs() },
+-            hazeState = hazeState,
+             onFocusClick = { focusSong() },
+             focusEnabled = target != null || hiddenFolder != null,
+         )
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/library/apple/AppleLibrarySubscreens.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/library/apple/AppleLibrarySubscreens.kt
 index 8c1c98e..d67f49c 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/library/apple/AppleLibrarySubscreens.kt
@@ -3925,6 +4175,74 @@ index 53cbade..9513187 100644
                  org.grimmoir.lunera.ui.component.ArtworkMeshBackground(bgTopUrl, paused = { state.isScrollInProgress }, appearance = appearance)
              LazyColumn(
                  state = state,
+diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/AppearanceSettings.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/AppearanceSettings.kt
+index 29136a2..9f31d53 100644
+--- a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/AppearanceSettings.kt
++++ b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/AppearanceSettings.kt
+@@ -90,21 +90,8 @@ fun ColumnScope.LyricsAnimationSheetContent() {
+     val (position, onPositionChange) = rememberEnumPreference(LyricsTextPositionKey, defaultValue = LyricsPosition.LEFT)
+     val (autoScroll, onAutoScrollChange) = rememberPreference(LyricsScrollKey, defaultValue = true)
+     val (swipeToChange, onSwipeToChangeChange) = rememberPreference(SwipeLyricsKey, defaultValue = false)
+-    val animation = androidx.compose.animation.core.rememberInfiniteTransition(label = "lyrics sample")
+-    val progress by animation.animateFloat(
+-        initialValue = 0.18f,
+-        targetValue = 0.82f,
+-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+-            animation = androidx.compose.animation.core.tween(1900),
+-            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+-        ),
+-        label = "sample lyric progress",
+-    )
+-    val selectedColor by androidx.compose.animation.animateColorAsState(
+-        targetValue = IosTheme.tint,
+-        animationSpec = androidx.compose.animation.core.tween(220),
+-        label = "lyrics style accent",
+-    )
++    val progress = 1f
++    val selectedColor = IosTheme.tint
+ 
+     val align = when (position) {
+         LyricsPosition.LEFT -> androidx.compose.ui.text.style.TextAlign.Start
+@@ -138,25 +125,7 @@ fun ColumnScope.LyricsAnimationSheetContent() {
+             val lyricsTrack by remember(lyricsConnection) {
+                 lyricsConnection?.mediaMetadata ?: kotlinx.coroutines.flow.MutableStateFlow(null)
+             }.collectAsStateWithLifecycle()
+-            val lyricsPlaying by remember(lyricsConnection) {
+-                lyricsConnection?.isPlaying ?: kotlinx.coroutines.flow.MutableStateFlow(false)
+-            }.collectAsStateWithLifecycle()
+-            // Paused or not, the preview keeps singing: a clock carries on from where the song
+-            // stopped and loops at its end, so every style can be watched moving.
+-            var pausedClock by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+-            LaunchedEffect(lyricsPlaying, lyricsTrack?.id) {
+-                if (lyricsPlaying || lyricsConnection == null) return@LaunchedEffect
+-                val from = lyricsConnection.player.currentPosition.coerceAtLeast(0L)
+-                val length = ((lyricsTrack?.duration ?: 0) * 1000L).coerceAtLeast(30_000L)
+-                val startedAt = System.currentTimeMillis()
+-                while (true) {
+-                    androidx.compose.runtime.withFrameMillis { }
+-                    pausedClock = (from + System.currentTimeMillis() - startedAt) % length
+-                }
+-            }
+-            val previewClock: () -> Long = {
+-                if (lyricsPlaying) lyricsConnection?.player?.currentPosition ?: 0L else pausedClock
+-            }
++            val previewClock: () -> Long = { lyricsConnection?.player?.currentPosition ?: 0L }
+             if (lyricsConnection != null && lyricsTrack != null) {
+                 Box(
+                     Modifier
+@@ -164,11 +133,7 @@ fun ColumnScope.LyricsAnimationSheetContent() {
+                         .height(360.dp)
+                         .clip(ContinuousRoundedRectangle(24.dp)),
+                 ) {
+-                    org.grimmoir.lunera.ui.player.NowPlayingBackground(
+-                        artworkUrl = lyricsTrack?.thumbnailUrl,
+-                        hero = false,
+-                        modifier = Modifier.fillMaxSize(),
+-                    )
++                    Box(Modifier.fillMaxSize().background(Color.Black))
+                     org.grimmoir.lunera.ui.player.InlineLyricsView(
+                         mediaMetadata = lyricsTrack,
+                         showLyrics = true,
 diff --git a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/BackupPage.kt b/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/BackupPage.kt
 index d76259d..5e01f15 100644
 --- a/app/src/main/kotlin/org/grimmoir/lunera/ui/screens/settings/BackupPage.kt
