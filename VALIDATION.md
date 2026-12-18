@@ -1,26 +1,29 @@
-# Lunera Lite 1.0.0 (8)
+# Lunera Lite 1.0.0 (9)
 
-[Clean build and fresh install](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50125138483) on API 23 with a disposable certificate. Release comparison tests include numerical build ordering, downgrade rejection, preview eligibility and version matching. The emulator selected a local folder, scanned a silent WAV, started playback, navigated through Settings, Player & audio, Playback controls, Appearance and Song options, and checked the media session after pressing Home. The Software Update page queried the live GitHub release list.
+[Signed upgrade and performance run](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50222576992). The Android 6 install over build 8 and the performance comparison passed. The Android 11 fresh install passed playback and menu navigation, then the external release check failed. The upgrade installation used an empty database with permissions granted at install time.
 
-[Android 6 transport test](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50125019697) used the same TLS helper and four root certificates as the app. It fetched the public GitHub release feed and downloaded the entire previous build through the GitHub asset redirect. Its SHA-256 matched the published checksum. This tests the network path. A full in-app upgrade requires a later signed release and installer approval.
+## Android 6 emulator measurements
 
-The API 23–25 updater uses the public Sectigo Server Authentication E46 and R46 and ISRG X1 and X2 trust roots from the build system CA bundle. These are scoped to the updater. The default hostname verifier stays active. Recheck these roots when GitHub changes providers. Newer Android releases use system trust.
+Each row is one eight-second sample per build, using the same emulator at 1080 × 1920 with software rendering. The WAV is silent. CPU ticks are the sum of user and system ticks for the app process, excluding Android services. PSS is the process's proportional share of resident memory at the end of the sample. The two gfxinfo counters produced the ranges below.
 
-[Signed Android 6 upgrade and frame tests](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50128278788) cover installation over build 7 on Android 6. In the same run the Android 11 test started before MediaStore classified the fixture as music. The [separate Android 11 run](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50129313676) waited for classification and passed playback, but the live update query failed. The [Android 11 repeat](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50130332821) passed including the live check with the same APK. The earlier network failure remains unexplained. The test grants Android permissions at install time and checks the live feed. The APK has version code 8, minimum API 23 and the previous Lite signing identity.
+| Screen | CPU ticks 8 → 9 | PSS KiB 8 → 9 | Rendered frames 8 → 9 |
+| --- | --- | --- | --- |
+| Idle library | 6 → 1 | 122187 → 118254 | 0 → 0 |
+| Playing in library | 34 → 28 | 132776 → 127398 | 0 → 0 |
+| Expanded player | 70 → 64 | 177128 → 172761 | 52–54 → 44–46 |
+| Background playback | 32 → 27 | 134036 → 128888 | 0 → 0 |
 
-- Size in bytes is 22,284,149, down from 35,572,121. Kuromoji resources are absent.
-- SHA-256 is `ac866a43c1f8de8814310fdbb444e329d13137994d0b6cc7d574352d5fe800a7`.
+The expanded player still recorded 50% janky frames in both builds under software rendering. The counters measure steady-state redraws. They cannot establish scrolling latency, battery savings, stability with a large library, or whole-device responsiveness on a Lenovo K3 Note. The test does not measure audible output.
 
-The emulator does not establish physical audio output, touch latency, performance with a large library or battery consumption on the Lenovo K3 Note.
+## APK identity
 
-## Untouched screens during an eight-second sample
+- Application ID `org.grimmoir.luneralite`, version 1.0.0, code 9, minimum SDK 23.
+- Size 22,226,805 bytes.
+- SHA-256 `00f9e0069f6617fc0ce7ccb77449b85a7ce0d535e607d19c549a8af6dab22f4e`.
+- Signing certificate SHA-256 `1852c4a54629160756c218eff3ec3bb316667b8a2f3e4de25943909ec0491dc0`.
 
-The same Android 6 emulator ran each build after a clean install. The test reset gfxinfo before each sample. Ranges show both totals printed by Android in one sample.
+API 23–25 uses the updater-specific Sectigo E46 and R46 and ISRG X1 and X2 roots. The default hostname verifier remains active. Later Android versions use system trust. Recheck trust chains if GitHub changes providers.
 
-| Screen | Build 7 frames | Build 8 frames |
-| --- | ---: | ---: |
-| Library before playback | 0 | 0 |
-| Library with mini-player | 68–70 | 0 |
-| Expanded player | 56–58 | 52 |
+[Clean build and API 23 fresh install](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50221523564) passed, including release comparisons, a generated WAV, playback, navigation, background playback and the in-app GitHub check.
 
-The expanded player still has progress and time updates. Its reported janky frame proportion stayed at 50% under software emulation. These counts measure redraws during playback, not interaction speed or device battery savings.
+The [Android 11 repeat](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50223323495) passed including the live update query with the same signed APK. The first network failure remains unexplained.

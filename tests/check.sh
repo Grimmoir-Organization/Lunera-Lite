@@ -87,5 +87,7 @@ adb shell dumpsys media_session|grep 'PlaybackState'
 adb shell input tap 270 1545
 sleep 3
 shot player
+adb shell uiautomator dump /sdcard/player.xml
+adb exec-out cat /sdcard/player.xml | grep -Ei "sleep timer|repeat off|equalizer" >/dev/null
 adb shell dumpsys window |grep mCurrentFocus || true
 if adb logcat -d -b crash|grep -q FATAL;then exit 1;fi
