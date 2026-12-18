@@ -1,9 +1,0 @@
-{
-  "description": "Lunera Lite 1.0.0 · Lower background load",
-  "image": "",
-  "changelog": [
-    {"title":"Library and player","items":["Removed tab and sheet transitions, symbol bounce, overscroll stretch and extra backdrop capture.","The expanded player is created when opened. Artwork uses a smaller memory budget."]},
-    {"title":"Background work","items":["Full-library scans no longer run on a timer or on unrelated file changes. Open the library to refresh.","Automatic GitHub checks run every six hours when connected. Check manually any time in Software Update."]},
-    {"title":"Audio","items":["Reduced local playback buffering and removed extra DJ and streaming analysis processors."]}
-  ]
-}
