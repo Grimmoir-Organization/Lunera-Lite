@@ -19,6 +19,9 @@ jobs:
       - name: Assemble from pinned source
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" "platforms;android-36" "build-tools;36.0.0" >/tmp/sdk.log || { tail -c 1000 /tmp/sdk.log; exit 1; }
+          bash prepare.sh
+          # Use Google Maven directly on hosted runners.
+          sed -i "\/maven.aliyun.com.*includeGroupByRegex\/d" build/source/{settings,build}.gradle.kts
           bash build.sh
           java -ea -cp "build/source/feature/updates/build/classes/kotlin/main:$(echo ~/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib/2.3.10/*/*.jar)" tests/ReleaseCheck.java
       - name: Sign with disposable emulator key
