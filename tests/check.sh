@@ -84,7 +84,7 @@ tap 'Check(.wav)?'
 sleep 4
 shot mini
 adb shell dumpsys media_session|grep 'PlaybackState'
-adb shell input tap 270 1545
+adb shell input tap 270 1580
 sleep 3
 shot player
 adb shell uiautomator dump /sdcard/player.xml

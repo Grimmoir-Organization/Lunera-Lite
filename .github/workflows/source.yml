@@ -1,6 +1,7 @@
 name: Stable Lunera source and Android 6
 on:
-  workflow_dispatch:
+  push:
+    branches: [marshmallow-check]
 permissions:
   contents: read
 jobs:

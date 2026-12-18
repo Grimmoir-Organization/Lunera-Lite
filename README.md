@@ -1,14 +1,14 @@
 # Lunera Lite 1.0.0
 
-Lunera Lite is an Android 6+ compatibility build of [Lunera 2.1.10.2](https://github.com/Grimmoir-Organization/Lunera/tree/805ddae20f9175be77ec4eb01c6fec369e03e9fe). It uses the same Compose screens and resources. The earlier separate Java layouts are retired. The Android application ID remains `org.grimmoir.luneralite`. This preview uses internal version code 9.
+Lunera Lite is an Android 6+ compatibility build of [Lunera 2.1.10.3](https://github.com/Grimmoir-Organization/Lunera/tree/0b0945efb1b36f261752efa123239ebd96418c1c). It uses the same Compose screens and resources. The earlier separate Java layouts are retired. The Android application ID remains `org.grimmoir.luneralite`. Stable build 10 uses a compact layout and a flat player background.
 
 ## Updating Lite
 
-From build 8, turn on Include pre-releases under Settings → Software Update, then tap Check for updates. If using build 7, install this signed APK manually once. Build 7 does not discover higher builds of the same version. Do not uninstall or clear app data.
+On builds 8 and 9, open Settings → Software Update and tap Check for updates. If using build 7, install this signed APK manually once. Build 7 does not discover higher builds of the same version. Do not uninstall or clear app data.
 
-Settings → Software Update includes manual checks, automatic checks, notifications and a pre-release switch. This preview enables pre-releases by default. Lite checks [its own GitHub releases](https://github.com/Grimmoir-Organization/Lunera-Lite/releases) every six hours when connected. Android may defer scheduled checks to conserve battery. Later snoozes the current offer for 24 hours. Music playback works offline.
+Settings → Software Update includes manual checks, automatic checks, notifications and a pre-release switch. The preview switch defaults to enabled and may be turned off for stable updates only. Lite checks [its own GitHub releases](https://github.com/Grimmoir-Organization/Lunera-Lite/releases) every six hours when connected. Android may defer scheduled checks to conserve battery. Later snoozes the current offer for 24 hours. Music playback works offline.
 
-Tags such as `v1.0.0-build.9` compare by version first, then by numeric Android build code. Attach a universal `Lunera-Lite-*.apk` and optionally `changelog.json`. Lite checks the package, signing certificate, increasing version code and matching release identity before handing the APK to Android for installation.
+Tags such as `v1.0.0-build.10` compare by version first, then by numeric Android build code. Attach a universal `Lunera-Lite-*.apk` and optionally `changelog.json`. Lite checks the package, signing certificate, increasing version code and matching release identity before handing the APK to Android for installation.
 
 ## Moving from build 6 or earlier
 
