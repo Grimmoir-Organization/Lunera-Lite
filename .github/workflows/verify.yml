@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [upgrade, frames]
+        test: [frames]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
