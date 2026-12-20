@@ -17,6 +17,7 @@ if [ "$TEST" = audio ]; then
     shot eq
     adb shell uiautomator dump /sdcard/view.xml
     if adb exec-out cat /sdcard/view.xml|grep -q 'Bright';then
+        tap 'Enable equalizer'
         tap Bass
         tap Voice
         shot curve

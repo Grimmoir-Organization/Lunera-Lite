@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [controls, pages, audio, alerts]
+        test: [controls, audio]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

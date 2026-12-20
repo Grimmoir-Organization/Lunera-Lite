@@ -5,11 +5,14 @@ prepare_library
 tap Music
 tap Apply
 tap 'Check(.wav)?'
-adb shell input keyevent 127
 sleep 1
 tap 'Open player'
 shot player
 gesture drag Seek
+adb shell dumpsys media_session | grep PlaybackState
+adb shell input keyevent 127
+sleep 2
+shot seek
 tap 'Audio output'
 if grep -q 'Media volume' /tmp/view.xml;then exit 1;fi
 shot devices
