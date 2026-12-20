@@ -304,7 +304,9 @@ public final class Playback extends Service {
         ready=playing=false;
         if(previous!=null)previous.release();
     }
+    final NowCard card=new NowCard(this);
     void clearAudio() {
+        card.clear();
         timerUntil=0;afterTrack=false;clock.removeCallbacksAndMessages(null);
         resumeOnGain=false;
         audio.abandonAudioFocus(focus);
@@ -320,7 +322,8 @@ public final class Playback extends Service {
     }
     void publish() {
         Track t=current();
-        session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,t.title)
+        android.graphics.Bitmap cover=card.artwork(t);
+        session.setMetadata(new MediaMetadata.Builder().putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,cover).putString(MediaMetadata.METADATA_KEY_TITLE,t.title)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST,t.artist).putLong(MediaMetadata.METADATA_KEY_DURATION,duration()).build());
         session.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY_PAUSE|
                 PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_SKIP_TO_NEXT|
@@ -330,16 +333,20 @@ public final class Playback extends Service {
         Notification.Builder b;
         if(Build.VERSION.SDK_INT>=26) b=Channels.builder(this,nm);
         else b=new Notification.Builder(this);
-        Notification n=b.setSmallIcon(android.R.drawable.ic_media_play)
+        Notification n=b.setSmallIcon(R.drawable.moon).setLargeIcon(cover).setColor(0xffe83361).setCategory(Notification.CATEGORY_TRANSPORT)
                 .setContentTitle(t.title).setContentText(t.artist).setOnlyAlertOnce(true)
                 .setShowWhen(false).setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setContentIntent(PendingIntent.getActivity(this,0,new Intent(this,Library.class),PendingIntent.FLAG_IMMUTABLE))
+                .setContentIntent(card.open())
                 .setDeleteIntent(command("stop"))
                 .addAction(android.R.drawable.ic_media_previous,"Previous",command("previous"))
                 .addAction(playing?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,
                         playing?"Pause":"Play",command("toggle"))
                 .addAction(android.R.drawable.ic_media_next,"Next",command("next"))
                 .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0,1,2)).build();
+        if(Build.VERSION.SDK_INT<31){
+            n.contentView=card.layout(t,cover,false);
+            n.bigContentView=card.layout(t,cover,true);
+        }
         if(playing){startForeground(7,n);}else nm.notify(7,n);
     }
     static final class Channels {
@@ -349,6 +356,6 @@ public final class Playback extends Service {
         }
     }
     @Override public void onDestroy(){
-        getContentResolver().unregisterContentObserver(muteWatcher);save();clearAudio();unregisterReceiver(unplug);session.release();super.onDestroy();
+        getContentResolver().unregisterContentObserver(muteWatcher);save();clearAudio();card.covers.shutdownNow();unregisterReceiver(unplug);session.release();super.onDestroy();
     }
 }

@@ -1,6 +1,8 @@
 package org.grimmoir.luneralite;
 
 import android.app.Dialog;
+import android.graphics.*;
+import android.graphics.drawable.*;
 import android.content.*;
 import android.database.ContentObserver;
 import android.media.*;
@@ -15,6 +17,7 @@ final class Devices {
     final AudioManager manager;
     final Handler main=new Handler(Looper.getMainLooper());
     final LinearLayout routes,quality;
+    final LinearLayout line;
     final TextView percent;
     final SeekBar volume;
     final Dialog sheet;
@@ -27,24 +30,71 @@ final class Devices {
     final ContentObserver observer=new ContentObserver(main){
         public void onChange(boolean self){sync();}
     };
+    Dialog surface(LinearLayout body){
+        Dialog d=new Dialog(a,android.R.style.Theme_Material_NoActionBar);
+        a.dialogs.add(d);
+        Window w=d.getWindow();w.setBackgroundDrawable(new ColorDrawable(0));
+        w.setWindowAnimations(0);w.setGravity(Gravity.CENTER);
+        w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.46f);
+        body.setPadding(a.dp(20),a.dp(14),a.dp(20),a.dp(20));
+        ScrollView scroll=new ScrollView(a);
+        scroll.setBackground(a.shape(a.CARD,30));scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.addView(body);d.setContentView(scroll);d.setCanceledOnTouchOutside(true);
+        w.setLayout(Math.min(a.dp(520),a.getResources().getDisplayMetrics().widthPixels-a.dp(24)),-2);
+        return d;
+    }
+    void heading(LinearLayout b,Runnable close){
+        LinearLayout row=a.box(true);
+        TextView text=a.label("Audio devices",21,a.FG);
+        text.setTypeface(Typeface.DEFAULT_BOLD);text.setPadding(0,0,0,0);
+        a.fill(row,text);row.addView(a.button("Done",15,close));b.addView(row);a.gap(b,12);
+    }
+    final class Badge extends View {
+        final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Path edge=new Path();
+        final Glyph symbol;
+        Badge(int glyph){
+            super(a);ink.setColor((a.PINK&0xffffff)|0x38000000);
+            symbol=new Glyph(glyph,a.FG,a.dp(24));
+        }
+        protected void onSizeChanged(int w,int h,int oldW,int oldH){
+            edge.reset();
+            for(int i=0;i<96;i++){
+                double t=i*Math.PI/48, radius=w*(.463+.035*Math.cos(8*t));
+                float x=w/2f+(float)(radius*Math.cos(t)), y=h/2f+(float)(radius*Math.sin(t));
+                if(i==0)edge.moveTo(x,y);else edge.lineTo(x,y);
+            }
+            edge.close();
+            int half=a.dp(12);symbol.setBounds(w/2-half,h/2-half,w/2+half,h/2+half);
+        }
+        protected void onDraw(Canvas canvas){canvas.drawPath(edge,ink);symbol.draw(canvas);}
+    }
     Devices(Library activity){
         a=activity;manager=(AudioManager)a.getSystemService(Context.AUDIO_SERVICE);
         LinearLayout b=a.box(false);
-        sheet=a.sheet("Audio devices",b);
+        sheet=surface(b);heading(b,sheet::dismiss);
         sheet.setVolumeControlStream(AudioManager.STREAM_MUSIC);
         routes=a.box(false);b.addView(routes);
-        LinearLayout line=a.box(true);
+        line=a.box(true);line.setVisibility(View.GONE);
         line.addView(a.tool("Mute or restore",Glyph.QUIET,()->set(a.level()>0?0:last)));
         volume=a.slider(0,this::set);volume.setContentDescription("Media volume");
         volume.setMax(Math.max(1,manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)));
         a.fill(line,volume);
         line.addView(a.tool("Volume up",Glyph.VOLUME,()->set(a.level()+1)));
         b.addView(line);
-        percent=a.label("",13,a.MUTED);percent.setGravity(Gravity.CENTER);b.addView(percent);
-        TextView q=a.label("Audio quality",16,a.FG);q.setMinHeight(a.dp(44));b.addView(q);
-        quality=a.box(true);quality.setBackground(a.shape(a.SOFT,22));b.addView(quality);options();
-        LinearLayout actions=a.box(true);actions.setPadding(0,a.dp(18),0,0);
-        a.fill(actions,a.button("Bluetooth settings",14,()->a.launch(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))));
+        percent=a.label("",13,a.FG);percent.setGravity(Gravity.CENTER);
+        percent.setPadding(0,0,a.dp(5),0);percent.setMinHeight(a.dp(48));
+        percent.setCompoundDrawables(new Glyph(Glyph.VOLUME,a.FG,a.dp(15)),null,null,null);
+        percent.setCompoundDrawablePadding(a.dp(4));
+        percent.setOnClickListener(v->line.setVisibility(line.getVisibility()==View.GONE?View.VISIBLE:View.GONE));
+        a.gap(b,22);
+        TextView q=a.label("Audio quality",16,a.FG);q.setPadding(0,0,0,0);
+        q.setTypeface(Typeface.DEFAULT_BOLD);b.addView(q);a.gap(b,16);
+        quality=a.box(true);
+        GradientDrawable border=a.shape(a.CARD,24);border.setStroke(a.dp(1),a.MUTED);
+        quality.setBackground(border);quality.setClipToOutline(true);b.addView(quality);options();
+        a.gap(b,24);
+        LinearLayout actions=a.box(true);actions.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         actions.addView(a.confirm("Done",sheet::dismiss));b.addView(actions);
     }
     void show(){
@@ -65,16 +115,25 @@ final class Devices {
     void sync(){
         int level=a.level();if(level>0)last=level;
         if(!volume.isPressed())volume.setProgress(level);
-        percent.setText(Math.round(100f*level/volume.getMax())+"%");
+        percent.setText((100*level/volume.getMax())+"%");
+        percent.setContentDescription("Volume level");
     }
     void options(){
         quality.removeAllViews();
         for(String name:new String[]{"Auto","High","Low"}){
             TextView v=a.button(name,14,()->{a.prefs.edit().putString("quality",name).apply();options();});
-            v.setTextColor(a.FG);
-            if(name.equals(a.prefs.getString("quality","Auto"))){
-                v.setBackground(a.shape(a.PINK,22));v.setTextColor(a.INK);v.setSelected(true);
+            v.setTextColor(a.FG);v.setMinHeight(a.dp(44));
+            if(quality.getChildCount()>0){
+                View divider=new View(a);divider.setBackgroundColor(a.MUTED);
+                quality.addView(divider,a.dp(1),a.dp(44));
             }
+            boolean selected=name.equals(a.prefs.getString("quality","Auto"));
+            if(selected){
+                v.setBackgroundColor((a.PINK&0xffffff)|0x45000000);
+                v.setCompoundDrawables(new Glyph(Glyph.CHECK,a.FG,a.dp(16)),null,null,null);
+                v.setCompoundDrawablePadding(a.dp(4));v.setSelected(true);
+            }
+            v.setPadding(a.dp(6),0,a.dp(6),0);
             a.fill(quality,v);
         }
     }
@@ -115,12 +174,28 @@ final class Devices {
             }
         }
         final AudioDeviceInfo selected=current;
-        LinearLayout row=a.box(true);
-        TextView title=a.label(name(selected),17,a.FG);
-        title.setCompoundDrawables(new Glyph(a.prefs.getInt(key(selected)+".icon",selected.getType()==2?Glyph.VOLUME:Glyph.AIR),a.PINK,a.dp(27)),null,null,null);
-        title.setCompoundDrawablePadding(a.dp(12));title.setMinHeight(a.dp(54));a.fill(row,title);
-        row.addView(a.tool("Edit device",Glyph.EDIT,()->edit(selected)));
-        if(list.size()>1)row.addView(a.tool("Choose device",Glyph.DOWN,()->{expanded=!expanded;refresh();}));
+        LinearLayout row=a.box(true),pill=a.box(true);
+        pill.setBackground(a.shape((a.PINK&0xffffff)|0x32000000,60));
+        pill.setPadding(a.dp(10),a.dp(12),a.dp(8),a.dp(12));
+        boolean tight=a.getResources().getConfiguration().screenWidthDp<360||list.size()>1;
+        int size=a.dp(tight?40:52);
+        pill.addView(new Badge(a.prefs.getInt(key(selected)+".icon",selected.getType()==2?Glyph.PHONE:Glyph.AIR)),size,size);
+        LinearLayout info=a.box(false);info.setPadding(a.dp(tight?6:12),0,0,0);
+        TextView title=a.label(name(selected),tight?14:16,a.FG);
+        title.setPadding(0,0,0,0);title.setTypeface(Typeface.DEFAULT_BOLD);info.addView(title);
+        a.gap(info,4);
+        TextView status=a.label("Connected",11,a.FG);status.setBackground(a.shape(a.SOFT,16));
+        status.setPadding(a.dp(8),a.dp(4),a.dp(8),a.dp(4));info.addView(status,-2,-2);
+        a.fill(pill,info);pill.setOnLongClickListener(v->{edit(selected);return true;});
+        pill.addView(a.tool("Edit device",Glyph.EDIT,()->edit(selected)),a.dp(tight?34:40),a.dp(48));
+        if(percent.getParent()!=null)((ViewGroup)percent.getParent()).removeView(percent);
+        pill.addView(percent);a.fill(row,pill);
+        if(list.size()>1){
+            TextView expand=a.circle("Choose device",Glyph.DOWN,()->{expanded=!expanded;refresh();});
+            expand.setRotation(expanded?180:0);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(a.dp(44),a.dp(44));lp.leftMargin=a.dp(8);
+            row.addView(expand,lp);
+        }
         routes.addView(row);
         if(expanded)for(AudioDeviceInfo d:list){
             TextView v=a.item(name(d),d==selected?Glyph.CHECK:Glyph.AIR,()->{
@@ -131,12 +206,12 @@ final class Devices {
         }
     }
     void edit(AudioDeviceInfo d){
-        LinearLayout b=a.box(false);Dialog dialog=a.sheet("Audio devices",b);
+        LinearLayout b=a.box(false);Dialog dialog=surface(b);TextView h=a.label("Edit device",20,a.FG);h.setTypeface(Typeface.DEFAULT_BOLD);b.addView(h);
         EditText field=new EditText(a);field.setSingleLine(true);field.setTextColor(a.FG);field.setText(name(d));b.addView(field);
         EditText search=new EditText(a);search.setHint("Search");search.setHintTextColor(a.MUTED);search.setTextColor(a.FG);search.setSingleLine(true);b.addView(search);
-        int[] icons={Glyph.VOLUME,Glyph.AIR,Glyph.SONG,Glyph.FAV,Glyph.MOON,Glyph.EQ};
-        String[] names={"Speaker","Wireless","Music","Heart","Moon","Studio"};
-        int[] picked={a.prefs.getInt(key(d)+".icon",d.getType()==2?Glyph.VOLUME:Glyph.AIR)};
+        int[] icons={Glyph.PHONE,Glyph.HEADSET,Glyph.AIR,Glyph.VOLUME,Glyph.PLAY,Glyph.SONG,Glyph.FAV,Glyph.MOON,Glyph.EQ};
+        String[] names={"Phone","Headset","Wireless","Speaker","Play","Music","Heart","Moon","Studio"};
+        int[] picked={a.prefs.getInt(key(d)+".icon",d.getType()==2?Glyph.PHONE:Glyph.AIR)};
         LinearLayout grid=a.box(false);b.addView(grid);
         Runnable render=()->{
             grid.removeAllViews();

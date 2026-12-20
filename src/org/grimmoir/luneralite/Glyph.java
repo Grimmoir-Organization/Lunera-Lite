@@ -5,7 +5,7 @@ import android.graphics.drawable.Drawable;
 
 // All paths share a 24-unit grid and inherit the active tab colour.
 class Glyph extends Drawable {
-    static final int SONG=0,FOLDER=1,LIST=2,FAV=3,CLOCK=4,FIND=5,MORE=6,PLAY=7,PAUSE=8,NEXT=9,BACK=10,PREV=11,FOCUS=12,SHUFFLE=13,REPEAT=14,ONE=15,DOWN=16,RIGHT=17,GEAR=18,SORT=19,IMAGE=20,STOP=21,EQUAL=22,CLOSE=23,VOLUME=24,QUIET=25,AIR=26,QUOTE=27,INFO=28,TRASH=29,SHARE=30,EDIT=31,BELL=32,MOON=33,UPDATE=34,CHECK=35,EQ=36,RADIO=37,CHECKED=38,EMPTY=39,ROTATE=40,FLIP=41;
+    static final int SONG=0,FOLDER=1,LIST=2,FAV=3,CLOCK=4,FIND=5,MORE=6,PLAY=7,PAUSE=8,NEXT=9,BACK=10,PREV=11,FOCUS=12,SHUFFLE=13,REPEAT=14,ONE=15,DOWN=16,RIGHT=17,GEAR=18,SORT=19,IMAGE=20,STOP=21,EQUAL=22,CLOSE=23,VOLUME=24,QUIET=25,AIR=26,QUOTE=27,INFO=28,TRASH=29,SHARE=30,EDIT=31,BELL=32,MOON=33,UPDATE=34,CHECK=35,EQ=36,RADIO=37,CHECKED=38,EMPTY=39,ROTATE=40,FLIP=41,PHONE=42,HEADSET=43;
     final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     final int kind,intrinsic;
     @Override public int getIntrinsicWidth(){return intrinsic;}
@@ -23,6 +23,8 @@ class Glyph extends Drawable {
         Path path=new Path();
         p.setStyle(Paint.Style.STROKE);
         switch(kind){
+            case PHONE:c.drawRoundRect(5,1.7f,19,22.3f,3,3,p);line(c,10,5,14,5);line(c,10,19,14,19);break;
+            case HEADSET:c.drawArc(new RectF(3,3,21,21),180,180,false,p);c.drawRoundRect(3,12,7,20,2,2,p);c.drawRoundRect(17,12,21,20,2,2,p);break;
             case ROTATE:c.drawArc(new RectF(4,4,20,20),-90,275,false,p);line(c,12,4,16,1);line(c,12,4,16,7);break;
             case FLIP:line(c,12,2,12,22);for(int x:new int[]{3,21}){int edge=x==3?9:15;line(c,edge,5,edge,19);line(c,x,19,edge,19);line(c,x,19,edge,5);}break;
             case RADIO:c.drawCircle(12,12,9,p);p.setStyle(Paint.Style.FILL);c.drawCircle(12,12,5,p);break;

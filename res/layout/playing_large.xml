@@ -1,0 +1,17 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="128dp" android:orientation="horizontal" android:background="#171923" android:gravity="center_vertical" android:paddingLeft="14dp" android:paddingRight="6dp" android:id="@+id/card">
+<ImageView android:layout_width="86dp" android:layout_height="86dp" android:scaleType="fitCenter" android:contentDescription="Album cover" android:id="@+id/art"/>
+<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingLeft="14dp" android:paddingRight="4dp">
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+<ImageView android:layout_width="15dp" android:layout_height="15dp" android:src="@drawable/moon" android:layout_marginRight="6dp"/>
+<TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textColor="#FF91A9" android:textSize="11sp" android:textStyle="bold" android:singleLine="true" android:id="@+id/brand"/>
+<ImageView android:layout_width="36dp" android:layout_height="28dp" android:padding="5dp" android:src="@drawable/card_stop" android:contentDescription="Stop playback" android:id="@+id/stop"/>
+</LinearLayout>
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="16sp" android:textColor="#FFFFFF" android:textStyle="bold" android:singleLine="true" android:ellipsize="end" android:includeFontPadding="false" android:layout_marginTop="2dp" android:id="@+id/song"/>
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="#C2C5D6" android:textStyle="normal" android:singleLine="true" android:ellipsize="end" android:includeFontPadding="false" android:layout_marginTop="2dp" android:id="@+id/artist"/>
+<LinearLayout android:layout_width="match_parent" android:layout_height="51dp" android:orientation="horizontal" android:gravity="center_vertical">
+<ImageView android:layout_width="44dp" android:layout_height="44dp" android:src="@drawable/card_prev" android:contentDescription="Previous" android:padding="10dp" android:layout_weight="1" android:id="@+id/prev"/>
+<ImageView android:layout_width="40dp" android:layout_height="40dp" android:src="@drawable/card_play" android:contentDescription="Play" android:padding="8dp" android:background="@drawable/card_accent" android:id="@+id/play"/>
+<ImageView android:layout_width="44dp" android:layout_height="44dp" android:src="@drawable/card_next" android:contentDescription="Next" android:padding="10dp" android:layout_weight="1" android:id="@+id/next"/>
+</LinearLayout>
+</LinearLayout>
+</LinearLayout>

@@ -15,7 +15,7 @@ import org.json.*;
 public final class Updates extends JobService {
     static final String RELEASES="https://github.com/Grimmoir-Organization/Lunera-Lite/releases";
     static final String API="https://api.github.com/repos/Grimmoir-Organization/Lunera-Lite/releases";
-    static final int BUILD=15;
+    static final int BUILD=16;
     static final ExecutorService io=Executors.newSingleThreadExecutor();
     static SharedPreferences settings(Context c){return c.getSharedPreferences("library",0);}
     static void schedule(Context c){

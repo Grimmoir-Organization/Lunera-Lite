@@ -12,7 +12,9 @@ shot player
 tap 'Audio output'
 if grep -q 'Media volume' /tmp/view.xml;then exit 1;fi
 shot devices
+tap "Volume level"
 tap 'Volume up'
+shot volume
 tap High
 tap 'Edit device'
 shot editor

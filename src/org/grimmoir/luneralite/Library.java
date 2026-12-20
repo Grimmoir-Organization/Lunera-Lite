@@ -379,6 +379,7 @@ public final class Library extends Activity {
         renderList();
         access();
         Updates.schedule(this);
+        openFromCard=state==null&&"lite.PLAYER".equals(getIntent().getAction());
         if("lite.UPDATE".equals(getIntent().getAction()) && state==null)software();
     }
     String permission(){return Build.VERSION.SDK_INT>=33?"android.permission.READ_MEDIA_AUDIO":"android.permission.READ_EXTERNAL_STORAGE";}
@@ -578,10 +579,12 @@ public final class Library extends Activity {
         getWindow().getDecorView().setKeepScreenOn(keep);
         if(full!=null&&full.isShowing())full.getWindow().getDecorView().setKeepScreenOn(keep);
     }
+    boolean openFromCard;
     void updatePlayer(){
         screen();
         rows.notifyDataSetChanged();
         if(audio==null||audio.current()==null)return;
+        if(openFromCard&&resumed){openFromCard=false;openPlayer();}
         Track t=audio.current();player.setVisibility(View.VISIBLE);
         ticker(mini,t.title);ticker(miniArtist,t.artist);thumb(miniCover,t);
         icon(toggle,audio.playing?Glyph.PAUSE:Glyph.PLAY,FG);
@@ -1087,7 +1090,7 @@ public final class Library extends Activity {
         line.setOnClickListener(v->{prefs.edit().putBoolean(key,!prefs.getBoolean(key,initial)).apply();draw.run();callback.run();});
         block.addView(line);
     }
-    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);if("lite.UPDATE".equals(i.getAction()))software();}
+    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);if("lite.UPDATE".equals(i.getAction()))software();else if("lite.PLAYER".equals(i.getAction())){openFromCard=true;updatePlayer();}}
     TextView heading(LinearLayout parent,String text){
         TextView v=label(text,17,FG);v.setTypeface(Typeface.DEFAULT_BOLD);
         v.setPadding(dp(13),dp(12),dp(12),dp(4));parent.addView(v);return v;
@@ -1101,11 +1104,10 @@ public final class Library extends Activity {
     }
     void news(){
         Page p=new Page("What’s new");identity(p);
-        LinearLayout b=p.block();heading(b,"Now playing");
-        note(b,"Open the three-dot menu for playback controls, song transitions and Stop playback. Tune the sound with presets and a frequency graph.");
-        b=p.block();heading(b,"Photo editor");note(b,"Pinch to zoom, drag to crop, rotate or flip your wallpaper. Preview it before applying.");
-        b=p.block();heading(b,"Listening activity");note(b,"See your last seven days of listening alongside lifetime totals. Daily tracking begins with this update.");
-        b=p.block();heading(b,"Settings and updates");note(b,"Simpler navigation, offline release notes and clearer installation errors.");p.show();
+        LinearLayout b=p.block();heading(b,"Audio devices");
+        note(b,"View the connected output and volume together. Tap the percentage for the slider, or use the pencil to change the device icon and name.");
+        b=p.block();heading(b,"Playback notification");
+        note(b,"Album artwork, a Lunera fallback and clearer controls. Tap the song to return to Now playing. Expand the card on Android 6 for the stop button.");p.show();
     }
     void software(){
         Page page=new Page("Software Update");identity(page);

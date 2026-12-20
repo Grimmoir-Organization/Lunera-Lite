@@ -1,3 +1,12 @@
+# Lunera Lite 1.0.0 build 16
+
+APK size 115,765 bytes. SHA-256 `8b880e3ab216f93ac42fa00f3e21d8e49d446de66b2b24075f38e7a4bb62f15f`. Same signing certificate as build 15. Static APK and SDK screening, queue and lyric tests passed.
+
+- The Android 6 controls job in [the first run](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50604507270) exercised the centered device panel, volume change, quality selection, icon editor and sleep timer. The separate notification capture stalled at screen sleep.
+- [Notification retest](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50605978842) checked the expanded shade, fallback moon, playback state changes, Next and opening Now playing. An MP3 fixture with embedded test art rendered the cover. The initial screen wake returned to the library on the unlocked emulator.
+- [Lock screen check](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50606286275) enabled Swipe on a disposable Android 6 emulator. The compact notification showed the moon, track text and transport controls.
+- Hardware routing, OEM lock screens and physical Bluetooth accessories are outside these emulator tests. The notification uses platform media controls on Android 12 and later.
+
 # Lunera Lite 1.0.0 build 15
 
 Signed APK size 106,990 bytes. SHA-256 `28e020cfdf15cc8551c9a356133fd72d630d178575d1c1e983cefa6fdcd6b3b5`. Signed with the same certificate as build 14. Local API screening, queue and lyric tests passed.
