@@ -1,0 +1,30 @@
+name: Verify in-app installation from signed build 17
+on:
+  push:
+    branches: [marshmallow-check]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [update]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify signed payload and exercise Lite
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TEST: ${{ matrix.test }}
+          PKG: org.grimmoir.luneralite
+        run: |
+          set -euo pipefail
+          bash previous.sh
+          export API=23 ABI=x86
+          source scripts/device/boot.sh
+          bash ota.sh

@@ -1,0 +1,59 @@
+name: Android 6 playback and navigation
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  studio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build both variants and launch debug on Android 6
+        run: |
+          export API=23 ABI=x86
+          source scripts/device/boot.sh
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" >/tmp/tools.log
+          bash scripts/unit.sh
+          ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease
+          source scripts/device/fixtures.sh
+          adb install -g app/build/outputs/apk/debug/app-debug.apk
+          adb shell am start -W -n "$PKG.debug/org.grimmoir.luneralite.Library"
+          sleep 4
+          adb shell dumpsys window windows | grep mCurrentFocus | grep "$PKG.debug"
+          if adb logcat -d -b crash | grep FATAL; then exit 1; fi
+  api23:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [device, stress, permissions, controls, notification, cover, lock, pages, audio, photo]
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Start API 23
+        run: |
+          export API=23 ABI=x86
+          source scripts/device/boot.sh
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" >/tmp/tools.log
+          bash build.sh
+          python3 scripts/check.py
+          test -f build/unsigned.apk && test "$(stat -c %s build/unsigned.apk)" -lt 5000000
+          keytool -genkeypair -keystore /tmp/test.p12 -alias test -storepass android -keyalg RSA -validity 2 -dname CN=Test
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:android --out app.apk build/unsigned.apk
+          export TEST="${{ matrix.suite }}"
+          suite="$TEST"
+          case "$suite" in cover|lock) suite=notification ;; pages|audio|photo) suite=screens ;; esac
+          bash scripts/device/"$suite".sh || { tail -40 /tmp/emulator.log; timeout 15 adb logcat -d -b crash | tail -100; exit 1; }
