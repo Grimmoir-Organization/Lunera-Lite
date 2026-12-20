@@ -1,6 +1,7 @@
 name: Android 6 playback and navigation
 on:
-  workflow_dispatch:
+  push:
+    branches: [marshmallow-check]
 permissions:
   contents: read
 jobs:
@@ -44,11 +45,14 @@ jobs:
           export API=23 ABI=x86
           source scripts/device/boot.sh
           sdkmanager "platforms;android-36" "build-tools;36.0.0" >/tmp/tools.log
+          export GH_TOKEN=${{ github.token }} GH_REPO=${{ github.repository }}
+          bash payload.sh
           bash build.sh
           python3 scripts/check.py
           test -f build/unsigned.apk && test "$(stat -c %s build/unsigned.apk)" -lt 5000000
-          keytool -genkeypair -keystore /tmp/test.p12 -alias test -storepass android -keyalg RSA -validity 2 -dname CN=Test
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:android --out app.apk build/unsigned.apk
+          unzip -p app.apk classes.dex > /tmp/release.dex
+          unzip -p build/unsigned.apk classes.dex > /tmp/rebuilt.dex
+          sha256sum /tmp/*.dex
           export TEST="${{ matrix.suite }}"
           suite="$TEST"
           case "$suite" in cover|lock) suite=notification ;; pages|audio|photo) suite=screens ;; esac

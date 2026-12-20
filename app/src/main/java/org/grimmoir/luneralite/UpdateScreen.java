@@ -27,23 +27,14 @@ final class UpdateScreen {
     Page p = host.new Page("What’s new");
     host.settingsScreen.identity(p);
     LinearLayout b = p.block();
-    host.heading(b, "Easier controls");
-    host.note(
-        b,
-        "Tap or drag anywhere along the larger sliders. Long-press the connected device to edit its"
-            + " name or icon.");
+    host.heading(b, "First stable release");
+    host.note(b, "Lunera Lite 1.0.0 keeps your music library, favourites and settings when you update.");
     b = p.block();
-    host.heading(b, "Equalizer and listening activity");
-    host.note(
-        b,
-        "Reset all bands to default in one tap. Check your daily average and busiest listening"
-            + " day.");
+    host.heading(b, "Playback and sound");
+    host.note(b, "Use Focus to find the current track. Adjust volume in Audio devices or reset the equalizer in one tap.");
     b = p.block();
-    host.heading(b, "Update reminders");
-    host.note(
-        b,
-        "Review new builds in the app or from a notification. Later pauses reminders for that"
-            + " release for 24 hours.");
+    host.heading(b, "For developers");
+    host.note(b, "The source now opens in Android Studio. Debug builds install alongside the stable app.");
     if (installed) {
       p.dialog.setCancelable(false);
       p.host.getChildAt(0).setVisibility(View.GONE);
