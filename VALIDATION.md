@@ -1,38 +1,23 @@
-# Lunera Lite 1.0.0 · build 11
+# Lunera Lite 1.0.0 build 12
 
-## Startup and library scan
+The signed APK is 94,702 bytes. Build 11 was 20,592,216 bytes. Sizes refer to downloads, not RAM.
 
-The [clean Android 6 build](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50356684431) and [97-song test](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50356877230) passed. The [signed comparison](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50360050262) ran build 10 and then build 11 on the same 1080 × 1920 Android 6 emulator with software rendering. Both imported 96 generated MP3s and one WAV, including 16 tracks with 4096 × 4096 JPEG covers. Each passed three force-stop and restart cycles, seeking and ten rapid track changes. The test checked that 97 songs were visible after each restart.
+- Package `org.grimmoir.luneralite`, min SDK 23, target 36.
+- SHA-256 of APK `a18238eb1ecd10cc55ca9ed45bbaf0e415296e6ca34bcc0c652dedf7a75b7c82`.
+- SHA-256 of signer `1852c4a54629160756c218eff3ec3bb316667b8a2f3e4de25943909ec0491dc0`.
+- Verified Android 6 signing, screened method references against SDK metadata and ran OrderTest and LyricLinesTest.
 
-| Measurement | Build 10 | Build 11 |
-| --- | ---: | ---: |
-| Cold activity launch times (ms) | 902, 1017, 1003 | 980, 934, 999 |
-| Median process PSS after restart (KiB) | 112677 | 112053 |
-| Process PSS after track changes (KiB) | 190759 | 181031 |
-| APK size (bytes) | 22206325 | 20592216 |
+## Android 6 emulator
 
-Launch times use Android's am start -W TotalTime. These numbers do not measure the time to finish a full scan. Three launches do not establish a startup speed improvement. Neither build reproduced the reported Lenovo startup crash.
+[Upgrade and library stress jobs](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50582152040) used x86, 1 GB configured RAM and a 1080 × 1920 display. The tests used the signed release APK.
 
-## Playback
+- Installed build 11, selected Music and played a WAV. Updated in place with adb install -r. Opened the existing folder selection, played the same song and checked the active media session.
+- Indexed 96 MP3s, including 16 with 4096 × 4096 embedded pictures, plus the WAV. Confirmed 97 songs on screen. After three force-stops, Android reported launch times of 824, 769 and 768 ms. These are Activity Manager TotalTime readings, not time to finish scanning.
+- Total PSS after those launches was 11,471 to 11,629 KiB. After ten next-track commands, the player showed Track11, the media session reported playing and total PSS was 16,493 KiB. No fatal exception appeared in either job.
+- After the library settled, gfxinfo counted zero frames over eight idle seconds. This is not a scrolling benchmark.
 
-Each row is one eight-second steady-state sample using a silent WAV. PSS estimates the resident memory attributed to the app. CPU ticks cover only the app process.
+These results cannot establish performance on Lenovo firmware. The emulator had no audible output. The tests do not establish physical audio quality, battery life, exhaustive migration or installation of a future release through the app.
 
-| Screen | CPU ticks 10 → 11 | PSS KiB 10 → 11 | Frames 10 → 11 |
-| --- | --- | --- | --- |
-| Idle library | 0 → 0 | 117903 → 119373 | 0 → 0 |
-| Mini player | 20 → 22 | 126354 → 122949 | 0 → 0 |
-| Expanded player | 57 → 61 | 170602 → 168642 | 48 → 48 |
-| Background playback | 20 → 25 | 128438 → 126165 | 0 → 0 |
+[Permission and update check](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50582580733) passed. Denied storage on first launch, tapped retry, granted access, selected Music and checked for updates over the network. The app reported the latest version.
 
-Both builds missed 24 of 48 expanded-player frame deadlines. CPU ticks increased in the playback samples. These results do not establish smoother playback or longer battery life. The tests do not cover physical Lenovo hardware, audible output, damaged SD cards or migration of a populated database.
-
-## Update checks
-
-The signed Android 11 fresh install passed. The Android 6 upgrade over an empty build 10 installation passed playback and navigation but the first live GitHub check failed, so the combined workflow is marked failed. The [repeat upgrade](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50361284215) passed including the live check with the identical APK. The original failure remains unexplained. The Android installer prompt was not exercised.
-
-## APK identity
-
-- Package `org.grimmoir.luneralite`, API 23+, version 1.0.0, build 11
-- SHA-256 `24a8036dcab972bf71559dbe8158010e3e0e7127de9288002965e8e725518b7d`
-- Signing certificate SHA-256 `1852c4a54629160756c218eff3ec3bb316667b8a2f3e4de25943909ec0491dc0`
-- Signatures v1 and v2 verified
+[Navigation and playback](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50582918964) passed at 720 × 1280. The earlier automation stalled reading accessibility data during playback. The passing run reused the play button coordinates to pause and verified both session states. It covered Focus, favourites, playback controls, queue, background playback, search, light and dark themes, selecting and resetting a custom photo and banner editing. The APK did not change between runs.
