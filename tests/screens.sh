@@ -37,7 +37,7 @@ elif [ "$TEST" = pages ];then
     tap Settings
     shot settings
     tap 'Software Update'
-    ! grep -q 'Player &amp; audio' /tmp/view.xml
+    if grep -q "Player &amp; audio" /tmp/view.xml;then exit 1;fi
     shot software
     tap 'What.s new in this version'
     shot news
