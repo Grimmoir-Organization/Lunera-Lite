@@ -59,3 +59,24 @@ PY
 }
 shot welcome
 }
+gesture(){
+  adb shell uiautomator dump /sdcard/view.xml
+  adb exec-out cat /sdcard/view.xml >/tmp/view.xml
+  python3 - "$1" "$2" <<'PY'
+import sys,re,subprocess,xml.etree.ElementTree as ET
+for n in ET.parse('/tmp/view.xml').iter('node'):
+    if sys.argv[1]=="drag" and not n.get("content-desc"): continue
+    if any(re.fullmatch(sys.argv[2],n.get(k,'').strip(),re.I) for k in ['text','content-desc']):
+        a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
+        print('Gesture',sys.argv[2],a,b,c,d)
+        x,y=(a+c)//2,(b+d)//2
+        if sys.argv[1]=='drag':
+            assert d-b>=96
+            coords=[a+(c-a)//5,b+10,c-(c-a)//3,b+10,500]
+        else: coords=[x,y,x,y,800]
+        subprocess.check_call(['adb','shell','input','swipe',*map(str,coords)])
+        break
+else: sys.exit('Missing '+sys.argv[2])
+PY
+  sleep 2
+}

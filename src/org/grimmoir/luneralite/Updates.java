@@ -15,7 +15,8 @@ import org.json.*;
 public final class Updates extends JobService {
     static final String RELEASES="https://github.com/Grimmoir-Organization/Lunera-Lite/releases";
     static final String API="https://api.github.com/repos/Grimmoir-Organization/Lunera-Lite/releases";
-    static final int BUILD=16;
+    static final int BUILD=17;
+    static final long INTERVAL=900000L,DAY=86400000L;
     static final ExecutorService io=Executors.newSingleThreadExecutor();
     static SharedPreferences settings(Context c){return c.getSharedPreferences("library",0);}
     static void schedule(Context c){
@@ -23,41 +24,76 @@ public final class Updates extends JobService {
         io.execute(()->{
             try{
                 JobScheduler js=(JobScheduler)app.getSystemService(JOB_SCHEDULER_SERVICE);
-                if(!settings(app).getBoolean("autoUpdates",true)){js.cancel(812);return;}
-                for(JobInfo j:js.getAllPendingJobs())if(j.getId()==812 && j.getService().getClassName().equals(Updates.class.getName()))return;
+                if(!settings(app).getBoolean("autoUpdates",true)){js.cancel(812);cancel(app);return;}
+                for(JobInfo j:js.getAllPendingJobs())if(j.getId()==812&&j.getIntervalMillis()==INTERVAL&&j.isPersisted())return;
                 js.schedule(new JobInfo.Builder(812,new ComponentName(app,Updates.class))
-                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(21600000L).build());
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).setPeriodic(INTERVAL).build());
             }catch(RuntimeException ignored){}
         });
+    }
+    static void cancel(Context c){((NotificationManager)c.getSystemService(NOTIFICATION_SERVICE)).cancel(812);}
+    static boolean allowed(Context c){
+        return Build.VERSION.SDK_INT<33||c.checkSelfPermission("android.permission.POST_NOTIFICATIONS")==PackageManager.PERMISSION_GRANTED;
+    }
+    static boolean post(Context c,String title,String text,boolean installed){
+        if(!allowed(c))return false;
+        try{
+            NotificationManager nm=(NotificationManager)c.getSystemService(NOTIFICATION_SERVICE);
+            if(Build.VERSION.SDK_INT>=24&&!nm.areNotificationsEnabled())return false;
+            Notification.Builder b=Build.VERSION.SDK_INT>=26?channel(c,nm):new Notification.Builder(c);
+            Intent open=new Intent(c,Library.class).setAction(installed?"lite.NOTES":"lite.UPDATE");
+            nm.notify(812,b.setSmallIcon(R.drawable.moon).setContentTitle(title)
+                .setColor(0xffec325b).setContentText(text).setOnlyAlertOnce(true).setAutoCancel(true)
+                .setContentIntent(PendingIntent.getActivity(c,812,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT)).build());
+            return true;
+        }catch(RuntimeException ignored){return false;}
+    }
+    static Notification.Builder channel(Context c,NotificationManager nm){
+        nm.createNotificationChannel(new NotificationChannel("lite_updates","Software updates",NotificationManager.IMPORTANCE_DEFAULT));
+        return new Notification.Builder(c,"lite_updates");
+    }
+    public static final class Replaced extends BroadcastReceiver {
+        public void onReceive(Context c,Intent i){
+            if(!Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction()))return;
+            SharedPreferences p=settings(c);
+            p.edit().putInt("installedPending",BUILD).remove("lastChecked").remove("notified").apply();
+            cancel(c);schedule(c);
+            if(p.getInt("notesRead",0)!=BUILD&&p.getBoolean("autoUpdates",true))
+                post(c,"Lunera Lite updated","Build "+BUILD+" installed · See what’s new",true);
+        }
+    }
+    static boolean snoozed(SharedPreferences p,Release r){
+        return r.tag.equals(p.getString("laterTag",""))&&System.currentTimeMillis()<p.getLong("laterUntil",0);
+    }
+    static Release automatic(Context c)throws Exception{
+        SharedPreferences p=settings(c);
+        if(!p.getBoolean("autoUpdates",true))return null;
+        long age=System.currentTimeMillis()-p.getLong("lastChecked",0);
+        if(age>=0&&age<INTERVAL&&p.getString("notified","").isEmpty())return null;
+        Release r=find(c);
+        if(!p.getBoolean("autoUpdates",true))return null;
+        p.edit().putLong("lastChecked",System.currentTimeMillis()).apply();
+        if(r==null||snoozed(p,r)){
+            if(!p.getString("notified","").isEmpty()){cancel(c);p.edit().remove("notified").apply();}
+            return null;
+        }
+        if(!r.tag.equals(p.getString("notified",""))&&post(c,"Lunera Lite update available",r.label()+" · Tap to review",false))
+            p.edit().putString("notified",r.tag).apply();
+        return r;
     }
     volatile JobParameters running;
     public boolean onStartJob(JobParameters job){
         running=job;
         io.execute(()->{
-            try{
-                if(!settings(this).getBoolean("autoUpdates",true))return;
-                Release r=find(this);
-                if(r!=null && running==job && !r.tag.equals(settings(this).getString("notified",""))){
-                    NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
-                    if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)return;
-                    Notification.Builder b=Build.VERSION.SDK_INT>=26?channel(nm):new Notification.Builder(this);
-                    Intent open=new Intent(this,Library.class).setAction("lite.UPDATE");
-                    nm.notify(812,b.setSmallIcon(R.drawable.moon).setContentTitle("Lunera Lite update")
-                        .setContentText(r.label()).setAutoCancel(true).setContentIntent(PendingIntent.getActivity(this,812,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT)).build());
-                    settings(this).edit().putString("notified",r.tag).apply();
-                }
-            }catch(Exception ignored){}finally{if(running==job)jobFinished(job,false);}
+            try{if(running==job)automatic(this);}
+            catch(Exception ignored){}finally{if(running==job)jobFinished(job,false);}
         });
         return true;
-    }
-    Notification.Builder channel(NotificationManager nm){
-        nm.createNotificationChannel(new NotificationChannel("releases","App updates",NotificationManager.IMPORTANCE_LOW));
-        return new Notification.Builder(this,"releases");
     }
     public boolean onStopJob(JobParameters p){running=null;return false;}
     static class Release{
         int code;String url,tag,digest;boolean preview;
-        String label(){return (preview?"Pre-release  ":"Stable  ")+tag;}
+        String label(){return (preview?"Pre-release":"Stable release")+" · Build "+code;}
     }
     static void transfer(String url,OutputStream out,int limit)throws IOException{
         HttpURLConnection h=(HttpURLConnection)new URL(url).openConnection();
@@ -95,6 +131,64 @@ public final class Updates extends JobService {
         }
         return best;
     }
+    static void foreground(Library a){
+        SharedPreferences p=settings(a);
+        if(a.isDestroyed()||a.isFinishing()||!a.resumed||a.alertOpen)return;
+        if(p.getInt("notesRead",0)!=BUILD){
+            boolean upgraded=p.getInt("installedPending",0)==BUILD;
+            try{
+                PackageInfo info=a.getPackageManager().getPackageInfo(a.getPackageName(),0);
+                upgraded|=info.lastUpdateTime>info.firstInstallTime;
+            }catch(Exception ignored){}
+            if(upgraded){
+                a.alertOpen=true;
+                Dialog dialog=a.notes(true);
+                dialog.setOnDismissListener(x->{
+                    a.alertOpen=false;
+                    if(a.resumed&&!a.isFinishing())a.wallpaper.postDelayed(a.alertCheck,600);
+                });
+                return;
+            }
+            p.edit().putInt("notesRead",BUILD).apply();
+        }
+        if(!p.getBoolean("autoUpdates",true)||a.checkedThisVisit)return;
+        if(!allowed(a)&&!p.getBoolean("askedNotify",false)&&p.contains("chosen")){
+            p.edit().putBoolean("askedNotify",true).apply();
+            a.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},71);return;
+        }
+        a.checkedThisVisit=true;
+        io.execute(()->{
+            try{
+                Release r=automatic(a.getApplicationContext());
+                if(r!=null)a.runOnUiThread(()->{
+                    if(a.resumed&&!a.isFinishing()&&!a.isDestroyed()&&!a.alertOpen&&p.getBoolean("autoUpdates",true)&&!snoozed(p,r))
+                        prompt(a,r,null);
+                });
+            }catch(Exception ignored){}
+        });
+    }
+    static void prompt(Library a,Release r,TextView source){
+        if(a.alertOpen)return;
+        a.alertOpen=true;
+        android.widget.LinearLayout body=a.box(false);
+        Dialog d=a.sheet("Update available",body);
+        a.heading(body,r.label());
+        TextView status=a.label("Install over your current app. Your music library stays on this device.",14,a.MUTED);
+        status.setSingleLine(false);body.addView(status);a.gap(body,12);
+        TextView install=a.confirm("Update & install",()->{});
+        install.setOnClickListener(v->{
+            cancel(a);
+            if(source!=null){d.dismiss();download(a,r,source);}
+            else download(a,r,status);
+        });
+        body.addView(install);
+        body.addView(a.button("Later",16,()->{
+            settings(a).edit().putString("laterTag",r.tag).putLong("laterUntil",System.currentTimeMillis()+DAY)
+                .remove("notified").remove("lastChecked").apply();
+            cancel(a);d.dismiss();a.toast("Reminder paused for 24 hours");
+        }));
+        d.setOnDismissListener(x->a.alertOpen=false);d.show();
+    }
     static void check(Library a,TextView msg){
         settings(a).edit().remove("installFailure"+BUILD).apply();
         msg.setText("Checking GitHub…");
@@ -104,12 +198,7 @@ public final class Updates extends JobService {
                 a.runOnUiThread(()->{
                     if(a.isDestroyed()||!msg.isShown())return;
                     msg.setText(r==null?"You’re on the latest version":r.label());
-                    if(r==null)return;
-                    android.widget.LinearLayout body=a.box(false);
-                    Dialog d=a.sheet("Update available",body);
-                    a.note(body,r.label());
-                    body.addView(a.button("Update & install",16,()->{d.dismiss();download(a,r,msg);}));
-                    body.addView(a.button("Later",16,d::dismiss));d.show();
+                    if(r!=null)prompt(a,r,msg);
                 });
             }catch(Exception e){a.runOnUiThread(()->msg.setText("Couldn’t reach GitHub. Try again."));}
         });

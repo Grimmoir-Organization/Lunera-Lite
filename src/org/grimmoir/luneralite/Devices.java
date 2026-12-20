@@ -187,9 +187,8 @@ final class Devices {
         TextView status=a.label("Connected",11,a.FG);status.setBackground(a.shape(a.SOFT,16));
         status.setPadding(a.dp(8),a.dp(4),a.dp(8),a.dp(4));info.addView(status,-2,-2);
         a.fill(pill,info);pill.setOnLongClickListener(v->{edit(selected);return true;});
-        pill.addView(a.tool("Edit device",Glyph.EDIT,()->edit(selected)),a.dp(tight?34:40),a.dp(48));
         if(percent.getParent()!=null)((ViewGroup)percent.getParent()).removeView(percent);
-        pill.addView(percent);a.fill(row,pill);
+        pill.setOnClickListener(v->percent.performClick());pill.addView(percent);a.fill(row,pill);
         if(list.size()>1){
             TextView expand=a.circle("Choose device",Glyph.DOWN,()->{expanded=!expanded;refresh();});
             expand.setRotation(expanded?180:0);

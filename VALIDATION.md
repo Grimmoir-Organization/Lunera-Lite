@@ -1,3 +1,12 @@
+# Lunera Lite 1.0.0 build 17
+
+119,861 bytes. SHA-256 `dc7a9b835685312fda0a73cd73b3968c399c7cbd8bf0249299cc32c9330c8745`. V1 and V2 signatures verified with the build 16 certificate. APK screening, queue and lyric tests passed.
+
+- [Android 6 emulator matrix](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50615612581) exercised a paused seek from 0:01 to 3:05 on a four-minute fixture, volume, device customization, timer and the weekly activity page. A disposable lower-code build of the same alert logic detected the live build 16 release, posted notification 812, showed the prompt and respected Later across restart. Manual checking still offered the update.
+- [Equalizer retest](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50616025481) changed the 60 Hz slider to +5.5 dB and confirmed the reset curve and disabled state. The separate playing seek test could not capture an idle UI during progress updates.
+- [Paused controls retest](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50616359522) passed. An edge drag changed the displayed position to 2:39 of 4:00.
+- No physical Lenovo performance measurements or long-duration background scheduling tests.
+
 # Lunera Lite 1.0.0 build 16
 
 APK size 115,765 bytes. SHA-256 `8b880e3ab216f93ac42fa00f3e21d8e49d446de66b2b24075f38e7a4bb62f15f`. Same signing certificate as build 15. Static APK and SDK screening, queue and lyric tests passed.
