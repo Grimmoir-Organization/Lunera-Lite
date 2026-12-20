@@ -20,7 +20,13 @@ if [ "$TEST" = audio ]; then
         tap Bass
         tap Voice
         shot curve
-        tap Flat
+        gesture drag '[0-9]+ Hz'
+        shot changed
+        tap 'Reset to default'
+        shot reset
+        adb shell uiautomator dump /sdcard/view.xml
+        adb exec-out cat /sdcard/view.xml > /tmp/reset.xml
+        grep -q 'Enable equalizer' /tmp/reset.xml
     fi
     back
     tap 'Player options'

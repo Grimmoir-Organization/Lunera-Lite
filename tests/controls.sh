@@ -9,14 +9,17 @@ adb shell input keyevent 127
 sleep 1
 tap 'Open player'
 shot player
+gesture drag Seek
 tap 'Audio output'
 if grep -q 'Media volume' /tmp/view.xml;then exit 1;fi
 shot devices
 tap "Volume level"
 tap 'Volume up'
+gesture drag 'Media volume'
 shot volume
 tap High
-tap 'Edit device'
+if grep -q 'Edit device' /tmp/view.xml;then exit 1;fi
+gesture hold 'This phone'
 shot editor
 tap Music
 tap Done

@@ -219,7 +219,8 @@ public final class Library extends Activity {
             body.addView(button("Delete",16,()->{deleteFile(Diagnostics.FILE);d.dismiss();}));d.show();
         }catch(java.io.IOException e){toast("No saved crash report");}
     }
-    boolean bound, scanning, resumed;
+    boolean bound, scanning, resumed, checkedThisVisit,alertOpen;
+    final Runnable alertCheck=()->Updates.foreground(this);
     String folder, playlist;
     int tab;
     Runnable listener;
@@ -380,7 +381,7 @@ public final class Library extends Activity {
         access();
         Updates.schedule(this);
         openFromCard=state==null&&"lite.PLAYER".equals(getIntent().getAction());
-        if("lite.UPDATE".equals(getIntent().getAction()) && state==null)software();
+        if("lite.UPDATE".equals(getIntent().getAction()) && state==null)reviewUpdate();
     }
     String permission(){return Build.VERSION.SDK_INT>=33?"android.permission.READ_MEDIA_AUDIO":"android.permission.READ_EXTERNAL_STORAGE";}
     void access(){
@@ -389,6 +390,7 @@ public final class Library extends Activity {
         else scan();
     }
     @Override public void onRequestPermissionsResult(int code,String[] names,int[] results){
+        if(code==71){wallpaper.postDelayed(alertCheck,600);return;}
         if(code==55){
             Runnable run=pendingWrite;pendingWrite=null;
             if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED&&run!=null)run.run();
@@ -672,11 +674,11 @@ public final class Library extends Activity {
         bar.setProgressTintList(android.content.res.ColorStateList.valueOf(FG));
         bar.setThumbTintList(android.content.res.ColorStateList.valueOf(FG));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar b,int p,boolean user){if(user)elapsed.setText(time(p));}
+            public void onProgressChanged(SeekBar b,int p,boolean user){if(user){elapsed.setText(time(p));if(!b.isPressed()&&audio!=null)audio.seek(p);}}
             public void onStartTrackingTouch(SeekBar b){}
             public void onStopTrackingTouch(SeekBar b){if(audio!=null)audio.seek(b.getProgress());}
         });
-        l.addView(bar,-1,dp(30));LinearLayout times=box(true);
+        l.addView(bar,-1,dp(52));LinearLayout times=box(true);
         elapsed=label("",12,MUTED);end=label("",12,MUTED);elapsed.setPadding(0,0,0,0);end.setPadding(0,0,0,0);fill(times,elapsed);times.addView(end);l.addView(times);
         LinearLayout controls=box(true);
         shuffle=tool("Shuffle",Glyph.SHUFFLE,()->{audio.shuffle=!audio.shuffle;audio.saveModes();modes();});
@@ -1090,7 +1092,7 @@ public final class Library extends Activity {
         line.setOnClickListener(v->{prefs.edit().putBoolean(key,!prefs.getBoolean(key,initial)).apply();draw.run();callback.run();});
         block.addView(line);
     }
-    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);if("lite.UPDATE".equals(i.getAction()))software();else if("lite.PLAYER".equals(i.getAction())){openFromCard=true;updatePlayer();}}
+    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);if("lite.UPDATE".equals(i.getAction()))reviewUpdate();else if("lite.NOTES".equals(i.getAction()))wallpaper.postDelayed(alertCheck,500);else if("lite.PLAYER".equals(i.getAction())){openFromCard=true;updatePlayer();}}
     TextView heading(LinearLayout parent,String text){
         TextView v=label(text,17,FG);v.setTypeface(Typeface.DEFAULT_BOLD);
         v.setPadding(dp(13),dp(12),dp(12),dp(4));parent.addView(v);return v;
@@ -1102,13 +1104,30 @@ public final class Library extends Activity {
         TextView version=label("1.0.0   ·   Build "+Updates.BUILD+"   ·   Stable",13,MUTED);
         version.setPadding(dp(12),dp(4),0,0);titles.addView(version);fill(row,titles);b.addView(row);
     }
-    void news(){
+    void news(){notes(false);}
+    Dialog notes(boolean installed){
         Page p=new Page("What’s new");identity(p);
-        LinearLayout b=p.block();heading(b,"Audio devices");
-        note(b,"View the connected output and volume together. Tap the percentage for the slider, or use the pencil to change the device icon and name.");
-        b=p.block();heading(b,"Playback notification");
-        note(b,"Album artwork, a Lunera fallback and clearer controls. Tap the song to return to Now playing. Expand the card on Android 6 for the stop button.");p.show();
+        LinearLayout b=p.block();heading(b,"Easier controls");
+        note(b,"Tap or drag anywhere along the larger sliders. Long-press the connected device to edit its name or icon.");
+        b=p.block();heading(b,"Equalizer and listening activity");
+        note(b,"Reset all bands to default in one tap. Check your daily average and busiest listening day.");
+        b=p.block();heading(b,"Update reminders");
+        note(b,"Review new builds in the app or from a notification. Later pauses reminders for that release for 24 hours.");
+        if(installed){
+            p.dialog.setCancelable(false);
+            p.host.getChildAt(0).setVisibility(View.GONE);
+
+            TextView title=label("What’s new",22,FG);title.setTypeface(Typeface.DEFAULT_BOLD);title.setMinHeight(dp(54));title.setBackground(shape(CARD,16));
+            p.host.addView(title,0);
+            p.host.addView(confirm("OK",()->{
+                prefs.edit().putInt("notesRead",Updates.BUILD).remove("installedPending").apply();
+                Updates.cancel(this);p.dialog.dismiss();
+            }));
+        }
+        p.show();return p.dialog;
     }
+    boolean reviewPending;
+    void reviewUpdate(){checkedThisVisit=true;reviewPending=true;software();}
     void software(){
         Page page=new Page("Software Update");identity(page);
         LinearLayout b=page.block();
@@ -1118,10 +1137,15 @@ public final class Library extends Activity {
         b.addView(result);
         settingsRow(b,"What’s new in this version",Glyph.LIST,PURPLE,this::news);
         b=page.block();
-        pageSwitch(b,"Automatic checks","autoUpdates",true,()->Updates.schedule(this));
-        pageSwitch(b,"Include pre-releases","preview",false,()->{});
+        pageSwitch(b,"Automatic checks","autoUpdates",true,()->{
+            prefs.edit().remove("lastChecked").remove("notified").apply();Updates.schedule(this);
+            if(prefs.getBoolean("autoUpdates",true)){checkedThisVisit=false;wallpaper.postDelayed(alertCheck,600);}
+        });
+        pageSwitch(b,"Include pre-releases","preview",false,()->{prefs.edit().remove("lastChecked").remove("notified").apply();Updates.cancel(this);});
+        if(!Updates.allowed(this))settingsRow(b,"Allow update notifications",Glyph.BELL,RED,()->requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},71));
         settingsRow(page.block(),"GitHub releases",Glyph.INFO,GRAY,()->launch(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(Updates.RELEASES))));
         page.show();
+        if(reviewPending){reviewPending=false;Updates.check(this,result);}
     }
     void menu(){
         Page p=new Page("Settings");settings=p.dialog;
@@ -1256,43 +1280,7 @@ public final class Library extends Activity {
     }
     void launch(Intent i){try{startActivity(i);}catch(RuntimeException e){toast("No compatible app available");}}
     String span(long ms){return (ms/3600000)+" h  "+(ms/60000%60)+" min  "+(ms/1000%60)+" s";}
-    void usage(){
-        Page p=new Page("Listening & app usage");
-        long[] week=new long[7];String[] days=new String[7];
-        Calendar date=Calendar.getInstance();
-        for(int i=6;i>=0;i--){
-            week[i]=Listening.read(prefs,date);
-            days[i]=date.getDisplayName(Calendar.DAY_OF_WEEK,Calendar.SHORT,Locale.getDefault());
-            date.add(Calendar.DATE,-1);
-        }
-        if(audio!=null&&audio.startedAt!=0)Listening.split(prefs,null,SystemClock.elapsedRealtime()-audio.startedAt,week);
-        LinearLayout b=p.block();heading(b,"Last 7 days");
-        long total=0,max=1;for(long ms:week){total+=ms;max=Math.max(max,ms);}
-        TextView stat=label(span(total),23,PINK);stat.setTypeface(Typeface.DEFAULT_BOLD);b.addView(stat);
-        LinearLayout bars=box(true);bars.setPadding(dp(8),dp(10),dp(8),dp(8));b.addView(bars);
-        TextView detail=label("Today   ·   "+span(week[6]),14,MUTED);detail.setMinHeight(dp(42));
-        for(int i=0;i<7;i++){
-            int index=i;
-            LinearLayout col=box(false);col.setGravity(Gravity.CENTER);
-            int h=dp(4)+(int)(dp(84)*week[i]/max);
-            col.addView(new Space(this),1,dp(88)-h);
-            View bar=new View(this);bar.setBackground(shape(week[i]==0?SOFT:i==6?PINK:BLUE,7));
-            col.addView(bar,dp(17),h);
-            TextView day=label(days[i],11,i==6?PINK:MUTED);day.setGravity(Gravity.CENTER);day.setPadding(0,dp(6),0,0);col.addView(day);
-            col.setContentDescription(days[i]+" "+span(week[i]));
-            col.setOnClickListener(v->detail.setText((index==6?"Today":days[index])+"   ·   "+span(week[index])));
-            fill(bars,col);
-        }
-        b.addView(detail);b=p.block();heading(b,"All time");
-        metric(b,"Listening",span(audio==null?prefs.getLong("listenMs",0):audio.listened()));
-        metric(b,"App open",span(prefs.getLong("openMs",0)+(opened==0?0:SystemClock.elapsedRealtime()-opened)));
-        b=p.block();heading(b,"Your library");
-        metric(b,"Songs",String.valueOf(songs.size()));
-        metric(b,"Favourites",String.valueOf(prefs.getStringSet("fav",Collections.emptySet()).size()));
-        String history=prefs.getString("history","");
-        metric(b,"Recently played",String.valueOf(history.isEmpty()?0:history.split(",").length));
-        note(b,"Tap a bar for daily listening time. Daily records start with build 15 and stay on this device.");p.show();
-    }
+    void usage(){new Insights(this);}
     void metric(LinearLayout b,String title,String value){
         LinearLayout row=box(true);row.setPadding(dp(6),0,dp(6),0);row.setMinimumHeight(dp(43));
         fill(row,label(title,14,MUTED));row.addView(label(value,15,FG));b.addView(row);
@@ -1392,7 +1380,7 @@ public final class Library extends Activity {
             Runnable render=()->title.setText(String.format(Locale.ROOT,"%s     %.2f×",name,values[n]/100f));
             SeekBar s=slider(0,x->{values[n]=x+50;render.run();});
             sliders[i]=s;s.setContentDescription(name);s.setMax(150);s.setProgress(values[i]-50);
-            b.addView(s,-1,dp(42));render.run();
+            b.addView(s,-1,dp(52));render.run();
         }
         LinearLayout buttons=box(true);fill(buttons,button("Reset",16,()->{
             for(int i=0;i<2;i++){values[i]=100;sliders[i].setProgress(50);((TextView)b.getChildAt(i*2)).setText((i==0?"Speed":"Pitch")+"     1.00×");}
@@ -1561,14 +1549,15 @@ public final class Library extends Activity {
         if(!bar.isPressed())elapsed.setText(time(pos));end.setText(time(length));
         if(audio.playing)bar.postDelayed(pulse,1000);
     }
-    @Override protected void onResume(){super.onResume();opened=SystemClock.elapsedRealtime();resumed=true;if(lyricView!=null){lyricView.removeCallbacks(lyricFollow);lyricView.post(lyricFollow);}if(needsRefresh){needsRefresh=false;refresh();}else updatePlayer();}
+    @Override protected void onResume(){super.onResume();wallpaper.removeCallbacks(alertCheck);wallpaper.postDelayed(alertCheck,900);opened=SystemClock.elapsedRealtime();resumed=true;if(lyricView!=null){lyricView.removeCallbacks(lyricFollow);lyricView.post(lyricFollow);}if(needsRefresh){needsRefresh=false;refresh();}else updatePlayer();}
     @Override protected void onPause(){
         if(opened!=0){prefs.edit().putLong("openMs",prefs.getLong("openMs",0)+SystemClock.elapsedRealtime()-opened).apply();opened=0;}
-        resumed=false;if(lyricView!=null)lyricView.removeCallbacks(lyricFollow);if(bar!=null)bar.removeCallbacks(pulse);if(audio!=null)audio.save();super.onPause();}
+        wallpaper.removeCallbacks(alertCheck);resumed=false;if(lyricView!=null)lyricView.removeCallbacks(lyricFollow);if(bar!=null)bar.removeCallbacks(pulse);if(audio!=null)audio.save();super.onPause();}
     @Override public void onTrimMemory(int level){
         super.onTrimMemory(level);
         if(level>=10)thumbs.evictAll();
     }
+    @Override protected void onStop(){checkedThisVisit=false;super.onStop();}
     @Override protected void onDestroy(){
         for(Dialog d:new ArrayList<>(dialogs))d.dismiss();
         if(full!=null)full.dismiss();

@@ -1,0 +1,34 @@
+name: Signed Lite verification and performance
+on:
+  push:
+    branches: [marshmallow-check]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [controls, pages, audio, alerts]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify signed payload and exercise Lite
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TEST: ${{ matrix.test }}
+          PKG: org.grimmoir.luneralite
+        run: |
+          set -euo pipefail
+          bash payload.sh
+          export API=23 ABI=x86
+          source tests/boot.sh
+          case "$TEST" in
+            alerts) bash tests/alerts.sh ;;
+            controls) bash tests/controls.sh ;;
+            *) bash tests/screens.sh ;;
+          esac
