@@ -1,0 +1,32 @@
+name: Test Android 6 updater repair from build 12 to 14
+on:
+  push:
+    branches: [marshmallow-check]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [update]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify signed payload and exercise Lite
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TEST: ${{ matrix.test }}
+          PKG: org.grimmoir.luneralite
+        run: |
+          set -euo pipefail
+          bash previous.sh
+          gh api "repos/$GH_REPO/git/blobs/$(cat partsTest)" -H "Accept: application/vnd.github.raw+json" >repair.apk
+          sed "s/app.apk/repair.apk/" checkTest | sha256sum -c -
+          export API=23 ABI=x86
+          source tests/boot.sh
+          bash tests/ota.sh
