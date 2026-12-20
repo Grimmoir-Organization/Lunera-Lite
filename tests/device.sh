@@ -99,7 +99,10 @@ tap "Repeat off"
 tap Play
 sleep 1
 adb shell dumpsys media_session | grep "PlaybackState.*state=3"
-tap Pause
+# The live seek clock prevents Android 6 UIAutomator from reaching idle. Reuse Play coordinates.
+adb shell input tap "$x" "$y"
+sleep 1
+adb shell dumpsys media_session | grep "PlaybackState.*state=2"
 tap Next
 adb shell input keyevent 127
 sleep 1

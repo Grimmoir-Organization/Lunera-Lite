@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [permissions]
+        test: [navigation]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -35,5 +35,5 @@ jobs:
           else
             head -14 tests/base.sh >/tmp/boot.sh
             source /tmp/boot.sh
-            bash tests/permissions.sh
+            bash tests/device.sh
           fi
