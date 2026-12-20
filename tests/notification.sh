@@ -19,6 +19,17 @@ sleep 2
 if [ "${TEST:-notification}" = lock ];then
   adb shell settings put secure lock_screen_show_notifications 1
   adb shell settings put secure lock_screen_allow_private_notifications 1
+  adb shell settings put global stay_on_while_plugged_in 0
+  adb shell settings put secure lock_screen_lock_after_timeout 0
+  adb shell am start -W -a android.settings.SECURITY_SETTINGS
+  sleep 1
+  shot security
+  tap "Screen lock"
+  shot choices
+  tap "Swipe"
+  sleep 2
+  adb shell input keyevent 3
+  sleep 1
   adb shell input keyevent KEYCODE_SLEEP
   sleep 6
   adb shell input keyevent KEYCODE_WAKEUP
@@ -29,6 +40,10 @@ if [ "${TEST:-notification}" = lock ];then
   echo SNAP-lock
   base64 -w 3000 /tmp/lock.png
   echo END-lock
+  timeout 20 adb shell uiautomator dump /sdcard/view.xml
+  adb exec-out cat /sdcard/view.xml >/tmp/lock.xml
+  grep -oE 'text="[^"]+"|content-desc="[^"]+"' /tmp/lock.xml|head -30 || true
+  grep -q 'Check' /tmp/lock.xml
   exit 0
 fi
 adb shell input keyevent 3
