@@ -3,6 +3,8 @@
 The signed APK is 98,798 bytes. SHA-256 `5c6f157b5f479e073facba889560e7ee7529eaa864089f91df580c7082ac768a`. Static APK and API checks, signing verification and queue and lyric tests passed.
 
 The [build 12 download diagnostic](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50589084523) reproduced a TLS certificate path error on Android 6. The release API was reachable. The same APK parsed correctly with both .tmp and .apk file names. Build 14 uses a GitHub Contents API mirror on older devices, checks the digest against release metadata and verifies package identity and signature before installation.
+[Live updater test](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50589862345) passed on Android 6. Started with published build 12 and installed the signed updater repair (internal 13) over it via adb. The repair is distinct from the original build 13 and has SHA-256 e12405c901ce7173e8cae0923d79c56bccf0480b9c89dfd5ef4674a6fe680dd7. From the repair, checked GitHub in the app, tapped Update and install, confirmed the Android installer, verified versionCode 14, reopened the library and verified playing media session state. The emulator allowed installs from external sources. This is not a claim that original build 12 can independently update over the affected TLS connection.
+
 
 # Lunera Lite 1.0.0 build 13
 
