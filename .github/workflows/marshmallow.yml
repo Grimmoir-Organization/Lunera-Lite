@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [device, stress, permissions]
+        suite: [device, stress, permissions, controls]
     runs-on: ubuntu-latest
     timeout-minutes: 16
     steps:

@@ -1,4 +1,12 @@
-# Lunera Lite 1.0.0 build 12
+# Lunera Lite 1.0.0 build 13
+
+- APK size 98,798 bytes, SHA-256 `994180383872597feceb9378aa22cffcfb2ac01bb6ffb6b95d370c285f0fbe1f`.
+- Same package, certificate and Android 6 minimum as build 12. Only the Android version code advances to 13.
+- Passed local APK and API screening, queue order and lyrics checks.
+- [Signed Android 6 controls test](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50588143062) passed on a 1 GB x86 emulator. Checked the player layout, device controls, volume, quality selection, icon editing, timer countdown, finish-song selection, turn off and cancel. This short test did not wait for expiry.
+- Test hardware limitations include physical Bluetooth routing, manufacturer audio policies and Lenovo-specific firmware. Quality is a stored preference. It does not transcode local audio.
+
+## Historical results for Lunera Lite 1.0.0 build 12
 
 The signed APK is 94,702 bytes. Build 11 was 20,592,216 bytes. Sizes refer to downloads, not RAM.
 

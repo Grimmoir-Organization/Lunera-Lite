@@ -10,7 +10,7 @@ with zipfile.ZipFile(apk) as z:
     assert z.read('classes.dex')[:8]==b'dex\n035\0'
 meta=subprocess.check_output([tools/'aapt','dump','badging',apk],text=True)
 assert "sdkVersion:'23'" in meta and "versionName='1.0.0'" in meta
-assert "versionCode='12'" in meta
+assert "versionCode='13'" in meta
 assert 'android.permission.INTERNET' in meta
 api=ET.parse(home/'platforms/android-36/data/api-versions.xml')
 classes={c.get('name'):c for c in api.findall('class')}
@@ -27,6 +27,7 @@ assert len(methods)>100
 for owner,name,args in sorted(methods):
     v=level(owner,name+args)
     if v>23:
+        if owner=="android/media/MediaPlayer" and name in ("setPreferredDevice","getRoutedDevice") and v==28:continue
         if owner=="android/provider/MediaStore" and name=="createDeleteRequest" and v==30:continue
         if owner=='android/content/ContentResolver' and name=='loadThumbnail' and v==29:continue
         print('Review guarded API',v,owner,name)

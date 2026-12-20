@@ -685,10 +685,8 @@ public final class Library extends Activity {
         fill(controls,transport("Next",Glyph.NEXT,40,()->audio.step(1,false)));
         controls.addView(tool("Play speed & pitch",Glyph.SORT,this::tempo),dp(42),dp(46));
         l.addView(controls);gap(l,compact?2:12);soundControls(l);
-        getContentResolver().registerContentObserver(android.provider.Settings.System.CONTENT_URI,true,volumeObserver);
         full.setOnDismissListener(d->{
-            getContentResolver().unregisterContentObserver(volumeObserver);volume=null;timerText=null;
-            bar.removeCallbacks(pulse);cover.setImageDrawable(null);artworkId=-1;artGeneration++;
+            timerText=null;bar.removeCallbacks(pulse);cover.setImageDrawable(null);artworkId=-1;artGeneration++;
         });full.show();updatePlayer();
     }
     int hit=-1;
@@ -1004,10 +1002,49 @@ public final class Library extends Activity {
     LinearLayout group(LinearLayout page){
         gap(page,20);LinearLayout v=box(false);v.setBackground(shape(GLASS,22));page.addView(v);return v;
     }
+    TextView confirm(String title,Runnable action){
+        TextView t=button(title,15,action);
+        t.setBackground(shape(PINK,24));t.setTextColor(INK);t.setMinWidth(dp(82));return t;
+    }
     void timer(){
-        choose("Sleep timer",new String[]{"Off","15 min","30 min","60 min","End of song"},i->{
-            if(audio!=null)audio.timer(new int[]{0,15,30,60,-1}[i]);toast(i==0?"Timer off":"Sleep timer set");
-        });
+        Playback service=audio;
+        if(service==null){toast("Player is starting");return;}
+        Dialog d=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
+        dialogs.add(d);
+        Window w=d.getWindow();w.setBackgroundDrawable(new ColorDrawable(0));
+        w.setWindowAnimations(0);w.setGravity(Gravity.CENTER);
+        w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.42f);
+        LinearLayout b=box(false);b.setBackground(shape(CARD,24));b.setPadding(dp(16),dp(18),dp(16),dp(20));
+        ScrollView scroll=new ScrollView(this);scroll.addView(b);d.setContentView(scroll);
+        w.setLayout(Math.min(dp(400),getResources().getDisplayMetrics().widthPixels-dp(20)),-2);
+        d.setCanceledOnTouchOutside(true);
+        b.addView(label("Sleep timer",22,FG));
+        TextView state=label("",14,MUTED);state.setMinHeight(dp(42));b.addView(state);
+        int[] minutes={service.timerMinutes};boolean[] finish={service.finishSong};
+        TextView duration=label(minutes[0]+" minutes",16,FG);
+        duration.setMinHeight(dp(48));duration.setCompoundDrawablePadding(dp(12));
+        duration.setCompoundDrawables(new Glyph(Glyph.RADIO,PINK,dp(22)),null,null,null);b.addView(duration);
+        SeekBar scale=slider(0,n->{minutes[0]=(n+1)*5;duration.setText(minutes[0]+" minutes");});
+        scale.setMax(23);scale.setProgress(minutes[0]/5-1);scale.setContentDescription("Timer minutes");b.addView(scale,-1,dp(48));
+        TextView check=label("Finish the song after the timer",15,FG);check.setSingleLine(false);
+        check.setMinHeight(dp(60));check.setCompoundDrawablePadding(dp(12));
+        Runnable mark=()->{
+            check.setCompoundDrawables(new Glyph(finish[0]?Glyph.CHECKED:Glyph.EMPTY,finish[0]?PINK:MUTED,dp(22)),null,null,null);
+            check.setContentDescription(check.getText()+(finish[0]?", on":", off"));
+        };
+        check.setOnClickListener(v->{finish[0]=!finish[0];mark.run();});mark.run();b.addView(check);
+        TextView off=button("Turn off",15,()->{service.timer(0,false);d.dismiss();});
+        b.addView(off);
+        LinearLayout actions=box(true);actions.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        actions.addView(button("Cancel",15,d::dismiss),dp(92),dp(48));
+        actions.addView(confirm("OK",()->{service.timer(minutes[0],finish[0]);d.dismiss();}));b.addView(actions);
+        Runnable tick=new Runnable(){public void run(){
+            long left=service.timerUntil-SystemClock.elapsedRealtime();
+            state.setText(service.afterTrack?"Finishing current song":left>0?time((int)left+999)+" remaining":"Timer off");
+            off.setVisibility(service.afterTrack||left>0?View.VISIBLE:View.GONE);
+            if(left>0)state.postDelayed(this,1100);
+        }};
+        d.setOnDismissListener(x->state.removeCallbacks(tick));d.show();tick.run();
     }
     Dialog settings;
     long opened;
@@ -1046,7 +1083,7 @@ public final class Library extends Activity {
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);if("lite.UPDATE".equals(i.getAction()))software();}
     void software(){
         Page page=new Page("Software Update");
-        note(page.body,"Lunera Lite 1.0.0  ·  Build 12");
+        note(page.body,"Lunera Lite 1.0.0  ·  Build 13");
         LinearLayout b=page.block();
         TextView result=label("Stable releases from GitHub",14,MUTED);
         result.setSingleLine(false);
@@ -1117,7 +1154,6 @@ public final class Library extends Activity {
     void design(){
         Page p=new Page("Player design");LinearLayout b=p.block();
 
-        pageSwitch(b,"Show volume bar","volumeBar",true,()->{});
         pageSwitch(b,"Show player options","showOptions",true,()->{});
         note(p.body,"Changes apply the next time you open Now Playing.");p.show();
     }
@@ -1140,7 +1176,6 @@ public final class Library extends Activity {
         pageSwitch(b,"Pause when muted","pauseMuted",false,()->{if(audio!=null&&prefs.getBoolean("pauseMuted",false)&&level()==0&&audio.playing)audio.pause(false);});
         pageSwitch(b,"Keep screen on","screen",false,this::screen);
         pageSwitch(b,"Pause when unplugged","unplug",true,()->{});
-        pageSwitch(b,"Show volume bar","volumeBar",true,()->{});
         pageSwitch(b,"Remember position","resume",true,()->{});
         settingsRow(p.block(),"Audio output",Glyph.AIR,BLUE,this::output);p.show();
     }
@@ -1184,7 +1219,7 @@ public final class Library extends Activity {
     }
     List<Track> allTracks=Collections.emptyList();
     void about(){
-        Page p=new Page("About Lunera");note(p.body,"Lunera Lite 1.0.0   ·   Build 12");
+        Page p=new Page("About Lunera");note(p.body,"Lunera Lite 1.0.0   ·   Build 13");
         settingsRow(p.block(),"Last crash report",Glyph.LIST,GRAY,this::report);
         settingsRow(p.block(),"Source code",Glyph.INFO,BLUE,()->launch(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/Grimmoir-Organization/Lunera-Lite"))));
         note(p.body,"Offline music player   ·   GPL v3");p.show();
@@ -1260,29 +1295,8 @@ public final class Library extends Activity {
             }catch(Exception e){runOnUiThread(()->toast("Could not read or save this file"));}
         });
     }
-    SeekBar volume;
     TextView timerText;
-    android.media.AudioManager sound(){return (android.media.AudioManager)getSystemService(AUDIO_SERVICE);}
-    int level(){return sound().getStreamVolume(android.media.AudioManager.STREAM_MUSIC);}
-    int limit(){return Math.max(1,sound().getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC));}
-    void volume(int value){
-        try{sound().setStreamVolume(android.media.AudioManager.STREAM_MUSIC,Math.max(0,Math.min(value,limit())),0);}
-        catch(SecurityException e){toast("Media volume is managed by Android");}
-        syncVolume();
-    }
-    void syncVolume(){if(volume!=null && !volume.isPressed()){volume.setMax(limit());volume.setProgress(level());}}
-    final android.database.ContentObserver volumeObserver=new android.database.ContentObserver(new Handler(Looper.getMainLooper())){
-        @Override public void onChange(boolean self){syncVolume();}
-    };
-    void volumeLine(LinearLayout l){
-        LinearLayout line=box(true);
-        line.addView(transport("Volume down",Glyph.QUIET,18,()->volume(level()-1)),dp(36),dp(46));
-        volume=slider(0,this::volume,true);volume.setContentDescription("Media volume");
-        volume.setProgressTintList(android.content.res.ColorStateList.valueOf(FG));
-        volume.setThumbTintList(android.content.res.ColorStateList.valueOf(FG));
-        fill(line,volume);syncVolume();
-        line.addView(transport("Volume up",Glyph.VOLUME,20,()->volume(level()+1)),dp(36),dp(46));l.addView(line);
-    }
+    int level(){return ((android.media.AudioManager)getSystemService(AUDIO_SERVICE)).getStreamVolume(android.media.AudioManager.STREAM_MUSIC);}
     TextView option(String name,int type,Runnable action){
         TextView v=button(name,11,action);v.setTextColor(FG);v.setPadding(0,dp(9),0,dp(6));
         v.setCompoundDrawablePadding(dp(8));v.setCompoundDrawables(null,new Glyph(type,FG,dp(22)),null,null);
@@ -1297,7 +1311,6 @@ public final class Library extends Activity {
         repeat.setCompoundDrawables(null,new Glyph(audio.repeat==2?Glyph.ONE:Glyph.REPEAT,audio.repeat==0?FG:PINK,dp(22)),null,null);
     }
     void soundControls(LinearLayout l){
-        if(prefs.getBoolean("volumeBar",true))volumeLine(l);
         LinearLayout actions=box(true);
         timerText=option("Sleep timer",Glyph.MOON,this::timer);fill(actions,timerText);
         fill(actions,option("Details",Glyph.INFO,()->details(audio.current())));
@@ -1310,14 +1323,7 @@ public final class Library extends Activity {
         fill(footer,transport("Queue",Glyph.LIST,22,this::queue));l.addView(footer);
         updateOptions();
     }
-    void output(){
-        LinearLayout b=box(false);Dialog d=sheet("Audio output",b);
-        android.media.AudioManager m=sound();
-        String route=m.isBluetoothA2dpOn()?"Bluetooth audio":m.isWiredHeadsetOn()?"Wired headphones":"Phone speaker";
-        note(b,route+"   ·   "+level()+" / "+limit());
-        b.addView(item("Bluetooth settings",Glyph.AIR,()->{d.dismiss();launch(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));}));
-        b.addView(item("Sound settings",Glyph.VOLUME,()->{d.dismiss();launch(new Intent(android.provider.Settings.ACTION_SOUND_SETTINGS));}));d.show();
-    }
+    void output(){new Devices(this).show();}
     void tempo(){
         if(audio==null)return;
         LinearLayout b=box(false);Dialog d=sheet("Play speed & pitch",b);
@@ -1503,7 +1509,7 @@ public final class Library extends Activity {
         if(bar==null)return;
         bar.removeCallbacks(pulse);
         if(!resumed || full==null || !full.isShowing() || audio==null)return;
-        syncVolume();updateOptions();int length=audio.duration(),pos=audio.position();
+        updateOptions();int length=audio.duration(),pos=audio.position();
         if(!bar.isPressed()){bar.setMax(length);bar.setProgress(pos);}
         if(!bar.isPressed())elapsed.setText(time(pos));end.setText(time(length));
         if(audio.playing)bar.postDelayed(pulse,1000);

@@ -17,11 +17,19 @@ public final class Playback extends Service {
     boolean shuffle, playing, ready, resumeOnGain;
     Runnable changed;
     SharedPreferences prefs;
+    AudioDeviceInfo preferred;
+    boolean route(AudioDeviceInfo device){
+        if(Build.VERSION.SDK_INT<28)return false;
+        try{
+            if(player!=null&&!player.setPreferredDevice(device))return false;
+            preferred=device;return true;
+        }catch(RuntimeException ex){return false;}
+    }
     MediaPlayer player;
     AudioManager audio;
     MediaSession session;
-    final Runnable timeout=()->stopAudio();
-    final Runnable idle=()->{ if (!playing && !resumeOnGain) stopAudio(); };
+    final Runnable timeout=this::expireTimer;
+    final Runnable idle=()->{ if (!playing && !resumeOnGain && this.timerUntil==0 && !this.afterTrack) stopAudio(); };
     final BroadcastReceiver unplug=new BroadcastReceiver() {
         public void onReceive(Context c,Intent i) { if(prefs.getBoolean("unplug",true))pause(false); }
     };
@@ -134,6 +142,9 @@ public final class Playback extends Service {
         }
     }
     void step(int direction,boolean completed) {
+        if(completed&&timerUntil>0&&timerUntil<=SystemClock.elapsedRealtime()){
+            afterTrack=true;
+        }
         if(completed&&(afterTrack||prefs.getBoolean("stopEach",false))){stopAudio();prefs.edit().putInt("position",0).apply();return;}
         int next=Order.next(index,queue.size(),direction,shuffle,repeat,completed,random);
         if(next<0){stopAudio();prefs.edit().putInt("position",0).apply();return;}
@@ -142,6 +153,9 @@ public final class Playback extends Service {
     }
     void toggle(){if(playing || (player!=null&&!ready)) pause(false);else play();}
     void play() {
+        if(timerUntil>0&&timerUntil<=SystemClock.elapsedRealtime()){
+            expireTimer();if(!afterTrack)return;
+        }
         if(current()==null || playing) return;
         if(player==null) {
             load(prefs.getBoolean("resume",true)&&prefs.getLong("last",-1)==current().id?prefs.getInt("position",0):0);
@@ -179,6 +193,7 @@ public final class Playback extends Service {
         resumeOnGain=false;
         try {
             MediaPlayer p=player=new MediaPlayer();
+            if(preferred!=null&&!route(preferred))preferred=null;
             p.setWakeMode(this,PowerManager.PARTIAL_WAKE_LOCK);
             p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
@@ -256,11 +271,26 @@ public final class Playback extends Service {
         prefs.edit().putFloat("speed",speed).putFloat("pitch",pitch).apply();
     }
 
-    void timer(int minutes) {
-        afterTrack=minutes==-1;
+    int timerMinutes=30;
+    boolean finishSong;
+    void expireTimer(){
+        if(timerUntil==0)return;
+        long remaining=timerUntil-SystemClock.elapsedRealtime();
+        if(remaining>0){clock.postDelayed(timeout,remaining);return;}
+        timerUntil=0;
+        if(finishSong && player!=null){afterTrack=true;update();}
+        else {pause(false);update();}
+    }
+    void timer(int minutes,boolean finish) {
+        if(minutes>0){
+            if((timerUntil>0||afterTrack)&&timerMinutes==minutes&&finishSong==finish)return;
+            timerMinutes=minutes;finishSong=finish;
+        }
+        afterTrack=false;
         timerUntil=minutes>0?SystemClock.elapsedRealtime()+minutes*60000L:0;
         clock.removeCallbacks(timeout);
         if(minutes>0) clock.postDelayed(timeout,minutes*60000L);
+        else if(!playing && player!=null){clock.removeCallbacks(idle);clock.postDelayed(idle,60000);}
         update();
     }
     void releasePlayer() {

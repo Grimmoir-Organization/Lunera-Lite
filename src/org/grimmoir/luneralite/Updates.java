@@ -15,7 +15,7 @@ import org.json.*;
 public final class Updates extends JobService {
     static final String RELEASES="https://github.com/Grimmoir-Organization/Lunera-Lite/releases";
     static final String API="https://api.github.com/repos/Grimmoir-Organization/Lunera-Lite/releases";
-    static final int BUILD=12;
+    static final int BUILD=13;
     static final ExecutorService io=Executors.newSingleThreadExecutor();
     static SharedPreferences settings(Context c){return c.getSharedPreferences("library",0);}
     static void schedule(Context c){
@@ -119,7 +119,7 @@ public final class Updates extends JobService {
         }
         msg.setText("Downloading update…");
         io.execute(()->{
-            File tmp=new File(a.getCacheDir(),"upgrade.tmp");
+            File tmp=new File(a.getCacheDir(),"upgrade.apk");
             try{
                 java.security.MessageDigest md=java.security.MessageDigest.getInstance("SHA-256");
                 try(OutputStream out=new java.security.DigestOutputStream(new FileOutputStream(tmp),md)){transfer(r.url,out,16000000);}

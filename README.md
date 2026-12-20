@@ -2,7 +2,7 @@
 
 [Install the latest signed APK](https://github.com/Grimmoir-Organization/Lunera-Lite/releases/latest/download/Lunera-Lite-1.0.0.apk) · [Validation](VALIDATION.md)
 
-Build 12 is a native Android music player for Android 6.0 and later. Music stays on the device. Internet access is used for GitHub release checks and downloads.
+Build 13 is a native Android music player for Android 6.0 and later. Music stays on the device. Internet access is used for GitHub release checks and downloads.
 
 ### Getting started
 
@@ -24,3 +24,9 @@ Under **Settings → Software Update**, check GitHub releases manually or allow 
 Install a JDK, Android SDK Platform 36 and Build Tools 36.0.0. Set ANDROID_HOME and run `bash build.sh` for build/unsigned.apk. To sign locally set LITE_STORE and LITE_PASS_FILE to private paths outside the repository. Never commit keys or passwords.
 
 Run the Android 6 workflow for a disposable test install. See tests/device.sh for the UI sequence. Run it only on a disposable emulator. It changes display settings and creates sample media.
+
+### Build 13 controls
+
+Tap the broadcast icon on Now playing to open Audio devices. Adjust volume there or with the hardware buttons. Use the pencil to change the device name or icon. Android 9+ can request a preferred MediaPlayer output. On older phones the system controls routing. The list and current route depend on the outputs Android exposes. The Auto, High and Low preference is saved, as in Lunera 2.1.10.3. Local files keep their original encoding.
+
+Sleep timer opens a 5–120 minute slider in five-minute steps. OK applies edits, Cancel discards them, and Turn off cancels a running timer. With Finish the song enabled, playback continues to the next natural track boundary after expiry.

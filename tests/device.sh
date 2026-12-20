@@ -89,8 +89,11 @@ shot player
 tap "Player options"
 tap "Play speed & pitch"
 tap Apply
-tap "Volume down"
+tap "Audio output"
 tap "Volume up"
+tap Done
+tap "Sleep timer"
+tap Cancel
 tap Equalizer
 back
 tap "Details"
