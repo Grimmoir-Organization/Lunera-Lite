@@ -15,3 +15,9 @@ The [application module](../app) has one activity and two services. Android crea
 SharedPreferences named `library` stores selections and settings. Preserve existing keys or migrate them. Activity callbacks forward to controllers for photo picking, backup and edits. Release player resources in Playback and keep file reads off the UI thread. Diagnostics handles crash reporting. See [updates](UPDATES.md) for the notification, download and installation path.
 
 Pure Java checks are in [app/src/test](../app/src/test). [Device scripts](../scripts/device) operate a disposable emulator through ADB. No instrumentation library is packaged in the player.
+
+## Choice menus
+
+[ChoiceSheet](../app/src/main/java/org/grimmoir/luneralite/ChoiceSheet.java) provides a sort grid and a recycled list for playlist, folder and queue destinations. Library reads and saves the sort index per tab. CollectionScreen and TrackActions supply destination names and selection callbacks. The create button occupies index zero for Playlists and Add to a queue. Saved queues and folders start directly at the first destination.
+
+Run the sort, destinations and queues jobs in the Android 6 workflow to exercise selection persistence, light mode, playlist counts, folder confirmation and saved queue playback.
