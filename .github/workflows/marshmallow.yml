@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [device, stress, permissions, controls]
+        suite: [device, stress, permissions, controls, pages, audio, photo]
     runs-on: ubuntu-latest
     timeout-minutes: 16
     steps:
@@ -29,4 +29,7 @@ jobs:
           test -f build/unsigned.apk && test "$(stat -c %s build/unsigned.apk)" -lt 5000000
           keytool -genkeypair -keystore /tmp/test.p12 -alias test -storepass android -keyalg RSA -validity 2 -dname CN=Test
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:android --out app.apk build/unsigned.apk
-          bash tests/${{ matrix.suite }}.sh || { tail -40 /tmp/emulator.log; timeout 15 adb logcat -d -b crash | tail -100; exit 1; }
+          export TEST="${{ matrix.suite }}"
+          suite="$TEST"
+          case "$suite" in pages|audio|photo) suite=screens ;; esac
+          bash tests/"$suite".sh || { tail -40 /tmp/emulator.log; timeout 15 adb logcat -d -b crash | tail -100; exit 1; }

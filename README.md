@@ -2,7 +2,7 @@
 
 [Install the latest signed APK](https://github.com/Grimmoir-Organization/Lunera-Lite/releases/latest/download/Lunera-Lite-1.0.0.apk) · [Validation](VALIDATION.md)
 
-Build 14 is a native Android music player for Android 6.0 and later. Music stays on the device. Internet access is used for GitHub release checks and downloads.
+Build 15 is a native Android music player for Android 6.0 and later. Music stays on the device. Internet access is used for GitHub release checks and downloads.
 
 ### Getting started
 
@@ -25,7 +25,7 @@ Install a JDK, Android SDK Platform 36 and Build Tools 36.0.0. Set ANDROID_HOME 
 
 Run the Android 6 workflow for a disposable test install. See tests/device.sh for the UI sequence. Run it only on a disposable emulator. It changes display settings and creates sample media.
 
-### Build 13 controls
+### Player controls
 
 Tap the broadcast icon on Now playing to open Audio devices. Adjust volume there or with the hardware buttons. Use the pencil to change the device name or icon. Android 9+ can request a preferred MediaPlayer output. On older phones the system controls routing. The list and current route depend on the outputs Android exposes. The Auto, High and Low preference is saved, as in Lunera 2.1.10.3. Local files keep their original encoding.
 
@@ -36,3 +36,10 @@ Sleep timer opens a 5–120 minute slider in five-minute steps. OK applies edits
 Some older Android trust stores reject the GitHub release download host. If build 12 or 13 cannot download an update, install the latest signed APK over the existing app once. Keep app data by leaving the old installation in place.
 
 For new releases, publish the identical signed APK as VERSION_CODE.apk in the lite-updates branch and attach it to the GitHub release with a v1.0.0-build.VERSION_CODE tag. Keep the mirror below the GitHub Contents API inline limit of 1 MiB. Android 6 and 7 try the API first and use a user-confirmed PackageInstaller session. A trusted HTTPS connection, release SHA-256, matching signature, package and version checks are required. No custom trust policy is used.
+
+### Build 15
+
+- Find playback controls, song transitions and Stop playback in the Now playing three-dot menu. The EQ presets use the bands supplied by the device. Flat resets the gains.
+- Under Appearance, choose a background photo. Pinch to zoom, drag to reframe, flip or rotate and adjust dimming. Tap Preview and then tap the photo to return. Apply saves a sampled private copy. The source image is unchanged.
+- Under Listening & app usage, select a day for its listening time. Seven local calendar slots are retained, separate from all-time totals. Older playback contributes only to the totals.
+- Software Update includes offline notes for the installed build. About includes the build, project, license and crash report.

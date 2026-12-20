@@ -241,7 +241,11 @@ public final class Playback extends Service {
         return prefs.getLong("listenMs",0)+(startedAt==0?0:SystemClock.elapsedRealtime()-startedAt);
     }
     void record(){
-        if(startedAt!=0){prefs.edit().putLong("listenMs",listened()).apply();startedAt=0;}
+        if(startedAt!=0){
+            long elapsed=SystemClock.elapsedRealtime()-startedAt;startedAt=0;
+            SharedPreferences.Editor e=prefs.edit().putLong("listenMs",prefs.getLong("listenMs",0)+elapsed);
+            Listening.split(prefs,e,elapsed,null);e.apply();
+        }
     }
     boolean attachEq(){
         if(!ready||player==null)return false;

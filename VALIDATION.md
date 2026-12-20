@@ -1,3 +1,9 @@
+# Lunera Lite 1.0.0 build 15
+
+Signed APK size 106,990 bytes. SHA-256 `28e020cfdf15cc8551c9a356133fd72d630d178575d1c1e983cefa6fdcd6b3b5`. Signed with the same certificate as build 14. Local API screening, queue and lyric tests passed.
+
+[Android 6 UI checks](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50598237960) ran the signed APK on x86 with 1 GB configured RAM. Verified the Settings list, Software Update, offline notes, listening chart and About. Changed presets and checked playback controls, transitions and stop in the player menu. Selected a wallpaper, rotated, flipped, previewed, reset and applied it. Reopened the editor after restarting the app. These checks don't measure acoustic output or physical Lenovo device performance.
+
 # Lunera Lite 1.0.0 build 14
 
 The signed APK is 98,798 bytes. SHA-256 `5c6f157b5f479e073facba889560e7ee7529eaa864089f91df580c7082ac768a`. Static APK and API checks, signing verification and queue and lyric tests passed.

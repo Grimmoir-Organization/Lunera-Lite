@@ -9,32 +9,23 @@ import java.io.*;
 
 final class Backdrop extends View {
     static final class Crop {
-        Bitmap source, soft;
+        Bitmap source; boolean flip;
         float zoom=1, x=.5f,y=.5f;
-        int turns,dim=40,blur;
+        int turns,dim=40;
         Crop(Bitmap bitmap,SharedPreferences p){
             source=bitmap;
             if(p!=null){
                 zoom=p.getFloat("zoom",1);x=p.getFloat("x",.5f);y=p.getFloat("y",.5f);
-                turns=p.getInt("turns",0);dim=p.getInt("dim",40);blur=0;
+                turns=p.getInt("turns",0);dim=p.getInt("dim",40);flip=p.getBoolean("mirror",false);
             }
-            soften(blur);
-        }
-        void soften(int value){
-            blur=value;
-            if(source==null||blur==0){soft=null;return;}
-            int size=Math.max(8,2200/(value+6));
-            float scale=Math.min(1,size/(float)Math.max(source.getWidth(),source.getHeight()));
-            soft=Bitmap.createScaledBitmap(source,Math.max(1,Math.round(source.getWidth()*scale)),
-                    Math.max(1,Math.round(source.getHeight()*scale)),true);
         }
         void save(SharedPreferences p){
             p.edit().putFloat("zoom",zoom).putFloat("x",x).putFloat("y",y).putInt("turns",turns)
-                .putInt("dim",dim).putInt("blur",blur).apply();
+                .putInt("dim",dim).putBoolean("mirror",flip).apply();
         }
     }
     Crop crop;
-    boolean editable;
+    boolean editable,grid; Runnable onZoom; float distance;
     final Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG);
     float startX,startY,extraX,extraY;
     final boolean light;
@@ -63,7 +54,7 @@ final class Backdrop extends View {
     }
     @Override protected void onDraw(Canvas c){
         int w=getWidth(),h=getHeight();
-        Bitmap b=crop.soft==null?crop.source:crop.soft;
+        Bitmap b=crop.source;
         if(b==null){
             c.drawColor(light?0xfff3f4f8:0xff101117);return;
         }
@@ -72,17 +63,37 @@ final class Backdrop extends View {
         float scale=Math.max((float)w/dw,(float)h/dh)*crop.zoom;
         extraX=Math.max(0,dw*scale-w);extraY=Math.max(0,dh*scale-h);
         int save=c.save();c.translate(dw*scale/2-extraX*crop.x,dh*scale/2-extraY*crop.y);
-        c.rotate(crop.turns*90);c.scale(scale,scale);c.drawBitmap(b,-bw/2f,-bh/2f,paint);c.restoreToCount(save);
+        if(crop.flip)c.scale(-1,1);c.rotate(crop.turns*90);c.scale(scale,scale);c.drawBitmap(b,-bw/2f,-bh/2f,paint);c.restoreToCount(save);
         c.drawColor((Math.round(crop.dim*2.55f)<<24)|(light?0xffffff:0));
+        if(grid){
+            paint.setColor(0xafffffff);paint.setStrokeWidth(getResources().getDisplayMetrics().density*.65f);
+            for(int i=1;i<=2;i++){c.drawLine(w*i/3f,0,w*i/3f,h,paint);c.drawLine(0,h*i/3f,w,h*i/3f,paint);}
+            paint.setColor(Color.WHITE);
+        }
     }
     public boolean onTouchEvent(MotionEvent e){
-        if(!editable)return false;
-        if(e.getAction()==MotionEvent.ACTION_MOVE){
-            if(extraX>1)crop.x=bound(crop.x-(e.getX()-startX)/extraX);
-            if(extraY>1)crop.y=bound(crop.y-(e.getY()-startY)/extraY);
-            invalidate();
+        if(!editable)return super.onTouchEvent(e);
+        int action=e.getActionMasked();
+        grid=action!=MotionEvent.ACTION_UP&&action!=MotionEvent.ACTION_CANCEL;
+        if(e.getPointerCount()>1){
+            float span=(float)Math.hypot(e.getX(0)-e.getX(1),e.getY(0)-e.getY(1));
+            if(action==MotionEvent.ACTION_MOVE&&distance>1){
+                crop.zoom=Math.max(1,Math.min(3,crop.zoom*span/distance));
+                if(onZoom!=null)onZoom.run();
+            }
+            distance=span;
+            if(action==MotionEvent.ACTION_POINTER_UP){
+                int i=e.getActionIndex()==0?1:0;
+                startX=e.getX(i);startY=e.getY(i);distance=0;
+            }
+        }else{
+            if(action==MotionEvent.ACTION_MOVE){
+                if(extraX>1)crop.x=bound(crop.x-(e.getX()-startX)/extraX);
+                if(extraY>1)crop.y=bound(crop.y-(e.getY()-startY)/extraY);
+            }
+            startX=e.getX();startY=e.getY();
         }
-        startX=e.getX();startY=e.getY();return true;
+        invalidate();return true;
     }
     float bound(float v){return Math.max(0,Math.min(1,v));}
 }

@@ -144,8 +144,8 @@ public final class Library extends Activity {
         Dialog d=new Dialog(this,android.R.style.Theme_Material_NoActionBar);dialogs.add(d);
         Window w=d.getWindow();w.setBackgroundDrawable(new ColorDrawable(0));w.setGravity(Gravity.BOTTOM);
         w.setWindowAnimations(0);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.38f);
-        LinearLayout card=box(false);card.setBackground(shape(CARD,26));card.setPadding(dp(16),dp(10),dp(16),dp(12));
-        LinearLayout h=box(true);fill(h,label(name,19,FG));h.addView(tool("Close",Glyph.CLOSE,d::dismiss));card.addView(h);
+        LinearLayout card=box(false);card.setBackground(shape(CARD,22));card.setPadding(dp(16),dp(10),dp(16),dp(12));
+        LinearLayout h=box(true);TextView caption=label(name,18,FG);caption.setTypeface(Typeface.DEFAULT_BOLD);fill(h,caption);h.addView(tool("Close",Glyph.CLOSE,d::dismiss));card.addView(h);
         ScrollView sc=new ScrollView(this);sc.addView(content);
         card.addView(sc,new LinearLayout.LayoutParams(-1,-2,1));
         FrameLayout outside=new FrameLayout(this);outside.setPadding(dp(12),dp(12),dp(12),dp(12));
@@ -300,13 +300,13 @@ public final class Library extends Activity {
         top=box(true);
         banner=new FrameLayout(this);root.addView(banner,-1,Math.max(dp(105),Math.min(dp(146),(getResources().getDisplayMetrics().widthPixels-dp(28))/3)));
         back=tool("Back",Glyph.BACK,this::onBackPressed);back.setVisibility(View.GONE);top.addView(back);
-        title=label("All songs",28,FG);title.setMinHeight(dp(52));fill(top,title);
+        title=label("All songs",25,FG);title.setTypeface(Typeface.DEFAULT_BOLD);title.setMinHeight(dp(52));fill(top,title);
         title.setOnClickListener(v->find());
         top.addView(tool("Find",Glyph.FIND,this::find));
         top.addView(circle("Settings",Glyph.GEAR,this::menu));
         root.addView(top);
         LinearLayout summary=box(true);
-        count=label("",14,MUTED);fill(summary,count);
+        count=label("",13,PINK);count.setTypeface(Typeface.DEFAULT_BOLD);fill(summary,count);
         sort=button("Sort by",14,this::order);sort.setTextColor(FG);sort.setCompoundDrawablePadding(dp(8));
         sort.setCompoundDrawables(null,null,new Glyph(Glyph.SORT,FG,dp(21)),null);
         findInCollection=tool("Find in collection",Glyph.FIND,this::find);
@@ -321,7 +321,7 @@ public final class Library extends Activity {
                 playlist=name;refresh();
             });else access();
         });root.addView(status);
-        list=new ListView(this);list.setDivider(null);list.setAdapter(rows);
+        list=new ListView(this);list.setOverScrollMode(View.OVER_SCROLL_NEVER);list.setDivider(null);list.setAdapter(rows);
         list.setOnItemClickListener((p,v,i,id)->{
             if(i<0||i>=rows.getCount())return;
             Diagnostics.action="Open "+TABS[tab]+" item";
@@ -762,6 +762,9 @@ public final class Library extends Activity {
         w.setLayout(Math.min(dp(232),getResources().getDisplayMetrics().widthPixels-dp(32)),-2);
         d.setCanceledOnTouchOutside(true);
         action(b,d,"Play speed & pitch",Glyph.SORT,this::tempo);
+        action(b,d,"Playback controls",Glyph.SORT,this::controls);
+        action(b,d,"Song transitions",Glyph.SHUFFLE,this::transitions);
+        action(b,d,"Stop playback",Glyph.STOP,()->{if(audio!=null)audio.stopAudio();if(full!=null)full.dismiss();});
         action(b,d,"Set as ringtone",Glyph.BELL,()->ringtone(track));
         action(b,d,"Edit tags",Glyph.EDIT,()->editTags(track));
         action(b,d,"Move to a folder",Glyph.FOLDER,()->move(track));
@@ -986,21 +989,22 @@ public final class Library extends Activity {
             return a.title.compareToIgnoreCase(b.title);
         });
     }
+    int blend(int color){return Color.rgb(64+Color.red(color)*3/4,64+Color.green(color)*3/4,64+Color.blue(color)*3/4);}
     void settingsRow(LinearLayout group,String name,int glyph,int color,Runnable action){
         if(group.getChildCount()>0){
             View line=new View(this);line.setBackgroundColor(SOFT);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,1);lp.leftMargin=dp(58);group.addView(line,lp);
         }
         LinearLayout row=box(true);row.setPadding(dp(14),dp(10),dp(14),dp(10));row.setMinimumHeight(dp(52));
-        ImageView icon=new ImageView(this);icon.setBackground(shape(color,7));icon.setPadding(dp(6),dp(6),dp(6),dp(6));
-        icon.setImageDrawable(new Glyph(glyph,0xffffffff,dp(18)));row.addView(icon,dp(30),dp(30));
+        ImageView icon=new ImageView(this);icon.setBackground(shape((color&0xffffff)|0x26000000,10));icon.setPadding(dp(6),dp(6),dp(6),dp(6));
+        icon.setImageDrawable(new Glyph(glyph,color==GRAY?FG:light?color:blend(color),dp(18)));row.addView(icon,dp(30),dp(30));
         TextView text=label(name,16,FG);text.setSingleLine(false);text.setPadding(dp(14),0,dp(8),0);fill(row,text);
         ImageView arrow=new ImageView(this);arrow.setImageDrawable(new Glyph(Glyph.RIGHT,MUTED,dp(16)));
         row.addView(arrow,dp(16),dp(16));row.setOnClickListener(v->{Diagnostics.action=name;action.run();});
         group.addView(row);
     }
     LinearLayout group(LinearLayout page){
-        gap(page,20);LinearLayout v=box(false);v.setBackground(shape(GLASS,22));page.addView(v);return v;
+        gap(page,12);LinearLayout v=box(false);v.setBackground(shape(CARD,18));page.addView(v);return v;
     }
     TextView confirm(String title,Runnable action){
         TextView t=button(title,15,action);
@@ -1055,16 +1059,19 @@ public final class Library extends Activity {
         final ScrollView sc=new ScrollView(Library.this);
         Page(String title){
             host.setGravity(Gravity.TOP);host.setPadding(dp(16),dp(8),dp(16),dp(8));
-            LinearLayout h=box(true);h.addView(circle("Back",Glyph.BACK,dialog::dismiss));host.addView(h);
-            sc.setVerticalScrollBarEnabled(false);sc.addView(body);fill(host,sc);
-            TextView name=label(title,title.length()>19?23:31,FG);
-            name.setMinHeight(dp(62));body.addView(name);
+            LinearLayout h=box(true);h.setBackground(shape(CARD,18));
+            h.addView(tool("Back",Glyph.BACK,dialog::dismiss));
+            TextView name=label(title,title.length()>19?18:21,FG);
+            name.setTypeface(Typeface.DEFAULT_BOLD);name.setSingleLine(false);name.setMaxLines(2);
+            name.setMinHeight(dp(54));fill(h,name);host.addView(h);
+            sc.setVerticalScrollBarEnabled(false);sc.setOverScrollMode(View.OVER_SCROLL_NEVER);sc.addView(body);fill(host,sc);
+            gap(body,2);
         }
         LinearLayout block(){return group(body);}
         void show(){gap(body,16);dialog.show();}
     }
     void note(LinearLayout target,String text){
-        TextView t=label(text,14,MUTED);t.setSingleLine(false);t.setPadding(dp(12),dp(9),dp(12),dp(9));target.addView(t);
+        TextView t=label(text,14,MUTED);t.setSingleLine(false);t.setLineSpacing(dp(2),1);t.setPadding(dp(12),dp(9),dp(12),dp(9));target.addView(t);
     }
     void pageSwitch(LinearLayout block,String title,String key,boolean initial,Runnable callback){
         LinearLayout line=box(true);line.setMinimumHeight(dp(54));line.setPadding(dp(6),0,dp(14),0);
@@ -1072,7 +1079,7 @@ public final class Library extends Activity {
         ImageView state=new ImageView(this);line.addView(state,dp(48),dp(28));
         Runnable draw=()->{
             boolean enabled=prefs.getBoolean(key,initial);state.setContentDescription(title+(enabled?", on":", off"));
-            state.setBackground(shape(enabled?0xff31bf61:SOFT,16));
+            state.setBackground(shape(enabled?PINK:SOFT,16));
             GradientDrawable knob=shape(Color.WHITE,13);knob.setSize(dp(24),dp(24));
             state.setImageDrawable(knob);state.setScaleType(ImageView.ScaleType.CENTER);
             state.setPadding(enabled?dp(22):dp(2),0,enabled?dp(2):dp(22),0);
@@ -1081,31 +1088,51 @@ public final class Library extends Activity {
         block.addView(line);
     }
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);if("lite.UPDATE".equals(i.getAction()))software();}
+    TextView heading(LinearLayout parent,String text){
+        TextView v=label(text,17,FG);v.setTypeface(Typeface.DEFAULT_BOLD);
+        v.setPadding(dp(13),dp(12),dp(12),dp(4));parent.addView(v);return v;
+    }
+    void identity(Page p){
+        LinearLayout b=p.block(),row=box(true);row.setPadding(dp(14),dp(14),dp(10),dp(14));
+        ImageView moon=new ImageView(this);moon.setImageResource(R.drawable.moon);row.addView(moon,dp(52),dp(52));
+        LinearLayout titles=box(false);heading(titles,"Lunera Lite").setPadding(dp(12),0,0,0);
+        TextView version=label("1.0.0   ·   Build "+Updates.BUILD+"   ·   Stable",13,MUTED);
+        version.setPadding(dp(12),dp(4),0,0);titles.addView(version);fill(row,titles);b.addView(row);
+    }
+    void news(){
+        Page p=new Page("What’s new");identity(p);
+        LinearLayout b=p.block();heading(b,"Now playing");
+        note(b,"Open the three-dot menu for playback controls, song transitions and Stop playback. Tune the sound with presets and a frequency graph.");
+        b=p.block();heading(b,"Photo editor");note(b,"Pinch to zoom, drag to crop, rotate or flip your wallpaper. Preview it before applying.");
+        b=p.block();heading(b,"Listening activity");note(b,"See your last seven days of listening alongside lifetime totals. Daily tracking begins with this update.");
+        b=p.block();heading(b,"Settings and updates");note(b,"Simpler navigation, offline release notes and clearer installation errors.");p.show();
+    }
     void software(){
-        Page page=new Page("Software Update");
-        note(page.body,"Lunera Lite 1.0.0  ·  Build 14");
+        Page page=new Page("Software Update");identity(page);
         LinearLayout b=page.block();
-        TextView result=label("Stable releases from GitHub",14,MUTED);
-        result.setSingleLine(false);
+        TextView result=label(prefs.getString("installFailure"+Updates.BUILD,"Check GitHub for a newer build"),14,MUTED);
+        result.setSingleLine(false);result.setPadding(dp(14),0,dp(14),dp(12));
         settingsRow(b,"Check for updates",Glyph.UPDATE,BLUE,()->Updates.check(this,result));
         b.addView(result);
-        pageSwitch(page.block(),"Automatic checks","autoUpdates",true,()->Updates.schedule(this));
-        pageSwitch(page.block(),"Include pre-releases","preview",false,()->{});
+        settingsRow(b,"What’s new in this version",Glyph.LIST,PURPLE,this::news);
+        b=page.block();
+        pageSwitch(b,"Automatic checks","autoUpdates",true,()->Updates.schedule(this));
+        pageSwitch(b,"Include pre-releases","preview",false,()->{});
         settingsRow(page.block(),"GitHub releases",Glyph.INFO,GRAY,()->launch(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(Updates.RELEASES))));
         page.show();
     }
     void menu(){
         Page p=new Page("Settings");settings=p.dialog;
         Runnable showUpdates=this::software;
-        settingsRow(p.block(),"Software Update",Glyph.UPDATE,GRAY,showUpdates);
+        settingsRow(p.block(),"Software Update",Glyph.UPDATE,BLUE,showUpdates);
         LinearLayout tools=p.block();
-        settingsRow(tools,"Listening & app usage",Glyph.CLOCK,GRAY,this::usage);
-        settingsRow(tools,"Backup & restore",Glyph.SHARE,GRAY,this::backup);
-        settingsRow(tools,"Notifications",Glyph.BELL,GRAY,this::notificationSettings);
+        settingsRow(tools,"Listening & app usage",Glyph.CLOCK,PURPLE,this::usage);
+        settingsRow(tools,"Backup & restore",Glyph.SHARE,BLUE,this::backup);
+        settingsRow(tools,"Notifications",Glyph.BELL,RED,this::notificationSettings);
         LinearLayout design=p.block();
         settingsRow(design,"Appearance",Glyph.IMAGE,PURPLE,this::appearance);
-        settingsRow(design,"Player & audio",Glyph.PLAY,RED,this::playerSettings);
-        settingsRow(p.block(),"Library",Glyph.SONG,ORANGE,this::librarySettings);
+
+        settingsRow(design,"Library",Glyph.SONG,ORANGE,this::librarySettings);
         settingsRow(p.block(),"About Lunera",Glyph.INFO,GRAY,this::about);
         EditText search=new EditText(this);search.setHint("Search");search.setSingleLine(true);
         search.setCompoundDrawables(new Glyph(Glyph.FIND,MUTED,dp(19)),null,null,null);
@@ -1119,8 +1146,8 @@ public final class Library extends Activity {
                 String query=value.toString().trim().toLowerCase(Locale.ROOT);
                 for(int i=1;i<p.body.indexOfChild(matches);i++)p.body.getChildAt(i).setVisibility(query.isEmpty()?View.VISIBLE:View.GONE);
                 matches.removeAllViews();p.sc.scrollTo(0,0);if(query.isEmpty())return;
-                String[] names={"Software Update","Listening & app usage","Backup & restore","Notifications","Appearance","Player & audio","Library","About Lunera","Themes & colors","Custom image background","Accent color","Player design","Playback controls","Song transitions","Equalizer","Sleep timer","Music folders","Folders in All Songs","Last crash report","Play speed & pitch"};
-                Runnable[] actions={showUpdates,Library.this::usage,Library.this::backup,Library.this::notificationSettings,Library.this::appearance,Library.this::playerSettings,Library.this::librarySettings,Library.this::about,Library.this::themes,Library.this::backgroundOptions,Library.this::themes,Library.this::design,Library.this::controls,Library.this::transitions,Library.this::equalizer,Library.this::timer,Library.this::folders,Library.this::includeFolders,Library.this::report,Library.this::tempo};
+                String[] names={"Software Update","Listening & app usage","Backup & restore","Notifications","Appearance","Library","About Lunera","Themes & colors","Custom image background","Accent color","Player design","Music folders","Folders in All Songs","Last crash report"};
+                Runnable[] actions={showUpdates,Library.this::usage,Library.this::backup,Library.this::notificationSettings,Library.this::appearance,Library.this::librarySettings,Library.this::about,Library.this::themes,Library.this::backgroundOptions,Library.this::themes,Library.this::design,Library.this::folders,Library.this::includeFolders,Library.this::report};
                 for(int i=0;i<names.length;i++)if(names[i].toLowerCase(Locale.ROOT).contains(query))matches.addView(item(names[i],Glyph.FIND,actions[i]));
                 if(matches.getChildCount()==0)note(matches,"No settings found");
             }
@@ -1156,16 +1183,6 @@ public final class Library extends Activity {
 
         pageSwitch(b,"Show player options","showOptions",true,()->{});
         note(p.body,"Changes apply the next time you open Now Playing.");p.show();
-    }
-    void playerSettings(){
-        Page p=new Page("Player & audio");LinearLayout b=p.block();
-        settingsRow(b,"Playback controls",Glyph.SORT,0xff5856d6,this::controls);
-        settingsRow(b,"Song transitions",Glyph.SHUFFLE,PURPLE,this::transitions);
-        b=p.block();settingsRow(b,"Equalizer",Glyph.EQ,BLUE,this::equalizer);
-        settingsRow(b,"Play speed & pitch",Glyph.SORT,ORANGE,this::tempo);
-        settingsRow(b,"Sleep timer",Glyph.MOON,PURPLE,this::timer);
-        settingsRow(b,"Stop playback",Glyph.STOP,RED,()->{if(audio!=null)audio.stopAudio();p.dialog.dismiss();if(settings!=null)settings.dismiss();});
-        p.show();
     }
     void controls(){
         Page p=new Page("Playback controls");
@@ -1219,10 +1236,14 @@ public final class Library extends Activity {
     }
     List<Track> allTracks=Collections.emptyList();
     void about(){
-        Page p=new Page("About Lunera");note(p.body,"Lunera Lite 1.0.0   ·   Build 14");
-        settingsRow(p.block(),"Last crash report",Glyph.LIST,GRAY,this::report);
-        settingsRow(p.block(),"Source code",Glyph.INFO,BLUE,()->launch(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/Grimmoir-Organization/Lunera-Lite"))));
-        note(p.body,"Offline music player   ·   GPL v3");p.show();
+        Page p=new Page("About Lunera");identity(p);
+        LinearLayout card=p.block();heading(card,"Grimmoir Organization");
+        note(card,"An offline music player for Android 6 and later. Music and listening history stay on your phone. Lite uses GitHub to check for updates.");
+        settingsRow(card,"Software Update",Glyph.UPDATE,BLUE,this::software);
+        LinearLayout links=p.block();
+        settingsRow(links,"Source code",Glyph.INFO,BLUE,()->launch(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/Grimmoir-Organization/Lunera-Lite"))));
+        settingsRow(links,"GNU GPL v3",Glyph.LIST,PURPLE,()->launch(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/Grimmoir-Organization/Lunera-Lite/blob/main/LICENSE"))));
+        settingsRow(links,"Last crash report",Glyph.BELL,RED,this::report);p.show();
     }
     void notificationSettings(){
         Page p=new Page("Notifications");
@@ -1235,10 +1256,44 @@ public final class Library extends Activity {
     String span(long ms){return (ms/3600000)+" h  "+(ms/60000%60)+" min  "+(ms/1000%60)+" s";}
     void usage(){
         Page p=new Page("Listening & app usage");
-        note(p.block(),"Listening time\n"+span(audio==null?prefs.getLong("listenMs",0):audio.listened()));
-        note(p.block(),"App open\n"+span(prefs.getLong("openMs",0)+(opened==0?0:SystemClock.elapsedRealtime()-opened)));
-        note(p.block(),"Recently played tracks\n"+(prefs.getString("history","").isEmpty()?0:prefs.getString("history","").split(",").length));
-        note(p.body,"Time totals start with this build and are stored on this device.");p.show();
+        long[] week=new long[7];String[] days=new String[7];
+        Calendar date=Calendar.getInstance();
+        for(int i=6;i>=0;i--){
+            week[i]=Listening.read(prefs,date);
+            days[i]=date.getDisplayName(Calendar.DAY_OF_WEEK,Calendar.SHORT,Locale.getDefault());
+            date.add(Calendar.DATE,-1);
+        }
+        if(audio!=null&&audio.startedAt!=0)Listening.split(prefs,null,SystemClock.elapsedRealtime()-audio.startedAt,week);
+        LinearLayout b=p.block();heading(b,"Last 7 days");
+        long total=0,max=1;for(long ms:week){total+=ms;max=Math.max(max,ms);}
+        TextView stat=label(span(total),23,PINK);stat.setTypeface(Typeface.DEFAULT_BOLD);b.addView(stat);
+        LinearLayout bars=box(true);bars.setPadding(dp(8),dp(10),dp(8),dp(8));b.addView(bars);
+        TextView detail=label("Today   ·   "+span(week[6]),14,MUTED);detail.setMinHeight(dp(42));
+        for(int i=0;i<7;i++){
+            int index=i;
+            LinearLayout col=box(false);col.setGravity(Gravity.CENTER);
+            int h=dp(4)+(int)(dp(84)*week[i]/max);
+            col.addView(new Space(this),1,dp(88)-h);
+            View bar=new View(this);bar.setBackground(shape(week[i]==0?SOFT:i==6?PINK:BLUE,7));
+            col.addView(bar,dp(17),h);
+            TextView day=label(days[i],11,i==6?PINK:MUTED);day.setGravity(Gravity.CENTER);day.setPadding(0,dp(6),0,0);col.addView(day);
+            col.setContentDescription(days[i]+" "+span(week[i]));
+            col.setOnClickListener(v->detail.setText((index==6?"Today":days[index])+"   ·   "+span(week[index])));
+            fill(bars,col);
+        }
+        b.addView(detail);b=p.block();heading(b,"All time");
+        metric(b,"Listening",span(audio==null?prefs.getLong("listenMs",0):audio.listened()));
+        metric(b,"App open",span(prefs.getLong("openMs",0)+(opened==0?0:SystemClock.elapsedRealtime()-opened)));
+        b=p.block();heading(b,"Your library");
+        metric(b,"Songs",String.valueOf(songs.size()));
+        metric(b,"Favourites",String.valueOf(prefs.getStringSet("fav",Collections.emptySet()).size()));
+        String history=prefs.getString("history","");
+        metric(b,"Recently played",String.valueOf(history.isEmpty()?0:history.split(",").length));
+        note(b,"Tap a bar for daily listening time. Daily records start with build 15 and stay on this device.");p.show();
+    }
+    void metric(LinearLayout b,String title,String value){
+        LinearLayout row=box(true);row.setPadding(dp(6),0,dp(6),0);row.setMinimumHeight(dp(43));
+        fill(row,label(title,14,MUTED));row.addView(label(value,15,FG));b.addView(row);
     }
     void backup(){
         Page p=new Page("Backup & restore");
@@ -1350,32 +1405,8 @@ public final class Library extends Activity {
             note(body,"This audio driver has no adjustable bands. You can check the Android sound panel.");
             body.addView(item("Sound settings",Glyph.VOLUME,()->{d.dismiss();launch(new Intent(android.provider.Settings.ACTION_SOUND_SETTINGS));}));d.show();return;
         }
-        android.media.audiofx.Equalizer eq=audio.eq;
-        Page eqPage=new Page("Equalizer");LinearLayout b=eqPage.block();b.setPadding(dp(12),dp(8),dp(12),dp(8));Dialog d=eqPage.dialog;
-        try{
-            pageSwitch(b,"Equalizer","eq",false,()->{
-                try{eq.setEnabled(prefs.getBoolean("eq",false));}catch(RuntimeException e){d.dismiss();toast("Reopen for the current track");}
-            });
-            short[] range=eq.getBandLevelRange();
-            for(short i=0;i<eq.getNumberOfBands();i++){
-                short band=i;int hz=eq.getCenterFreq(i)/1000;
-                TextView label=label("",14,FG);b.addView(label);
-                Pick draw=level->label.setText(String.format(Locale.ROOT,"%d Hz      %+.1f dB",hz,level/100f));
-                int initial=eq.getBandLevel(i);draw.accept(initial);
-                SeekBar s=slider(0,v->{
-                    int value=v+range[0];
-                    try{
-                        eq.setBandLevel(band,(short)value);draw.accept(value);
-                        prefs.edit().putInt("band"+band,value).apply();
-                    }catch(RuntimeException e){d.dismiss();toast("Reopen for the current track");}
-                });
-                s.setMax(range[1]-range[0]);s.setProgress(initial-range[0]);s.setContentDescription(hz+" Hz");b.addView(s,-1,dp(36));
-            }
-            b.addView(button("Reset",16,()->{
-                try{for(short i=0;i<eq.getNumberOfBands();i++){eq.setBandLevel(i,(short)0);prefs.edit().remove("band"+i).apply();}}
-                catch(RuntimeException e){toast("The playback session changed");}d.dismiss();
-            }));d.show();
-        }catch(RuntimeException e){toast("Equalizer unavailable for this track");}
+        try{new TonePanel(this,audio.eq);}
+        catch(RuntimeException e){toast("Equalizer unavailable for this track");}
     }
     String lyricKey;
     TextView lyricView; Runnable lyricFollow;
@@ -1479,15 +1510,29 @@ public final class Library extends Activity {
         Dialog d=new Dialog(this,android.R.style.Theme_Material_NoActionBar);dialogs.add(d);colors(d.getWindow());
         FrameLayout preview=new FrameLayout(this);preview.setFitsSystemWindows(true);
         Backdrop pic=new Backdrop(this,crop,light);pic.editable=true;preview.addView(pic);
-        LinearLayout controls=box(false);controls.setBackground(shape(CARD,24));controls.setPadding(dp(12),dp(10),dp(12),dp(10));
-        controls.addView(label("Drag to position",15,FG));
-        adjustment(controls,"Zoom",Math.round((crop.zoom-1)*50),x->{crop.zoom=1+x/50f;pic.invalidate();});
-        adjustment(controls,"Dim",crop.dim,x->{crop.dim=x;pic.invalidate();});
-
+        LinearLayout toolbar=box(true);toolbar.setBackground(shape(CARD,20));
+        toolbar.setPadding(dp(4),dp(4),dp(4),dp(4));
+        toolbar.addView(button("Cancel",15,d::dismiss));
+        TextView caption=label("Wallpaper",17,FG);caption.setGravity(Gravity.CENTER);caption.setTypeface(Typeface.DEFAULT_BOLD);fill(toolbar,caption);
+        TextView save=confirm("Apply",()->{});toolbar.addView(save);
+        FrameLayout.LayoutParams head=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP);
+        head.setMargins(dp(10),dp(10),dp(10),0);preview.addView(toolbar,head);
+        LinearLayout controls=box(false);controls.setBackground(shape(CARD,22));controls.setPadding(dp(12),dp(8),dp(12),dp(10));
+        TextView hint=label("Pinch to zoom   ·   Drag to position",13,MUTED);hint.setGravity(Gravity.CENTER);controls.addView(hint);
         LinearLayout buttons=box(true);
-        fill(buttons,button("Cancel",15,d::dismiss));
-        fill(buttons,button("Rotate",15,()->{crop.turns=(crop.turns+1)%4;pic.invalidate();}));
-        TextView save=button("Apply",16,()->{});fill(buttons,save);
+        SeekBar zoom=slider(0,x->{crop.zoom=1+x/50f;pic.invalidate();});
+        SeekBar dim=slider(crop.dim,x->{crop.dim=x;pic.invalidate();});dim.setMax(90);
+        zoom.setContentDescription("Zoom");dim.setContentDescription("Dim");
+        pic.onZoom=()->zoom.setProgress(Math.round((crop.zoom-1)*50));pic.onZoom.run();
+        for(SeekBar slider:new SeekBar[]{zoom,dim}){
+            LinearLayout row=box(true);row.addView(label(slider.getContentDescription().toString(),14,FG),dp(64),dp(40));fill(row,slider);controls.addView(row);
+        }
+        fill(buttons,option("Rotate",Glyph.ROTATE,()->{crop.turns=(crop.turns+1)%4;float x=crop.x;crop.x=1-crop.y;crop.y=x;pic.invalidate();}));
+        fill(buttons,option("Flip",Glyph.FLIP,()->{crop.flip=!crop.flip;crop.x=1-crop.x;pic.invalidate();}));
+        fill(buttons,option("Reset",Glyph.UPDATE,()->{crop.zoom=1;crop.x=crop.y=.5f;crop.dim=40;crop.turns=0;crop.flip=false;dim.setProgress(40);pic.onZoom.run();pic.invalidate();}));
+        fill(buttons,option("Preview",Glyph.IMAGE,()->{toolbar.setVisibility(View.GONE);controls.setVisibility(View.GONE);pic.editable=false;toast("Tap to return to editing");}));
+        pic.setOnClickListener(v->{toolbar.setVisibility(View.VISIBLE);controls.setVisibility(View.VISIBLE);pic.editable=true;});
+        controls.addView(buttons);
         save.setOnClickListener(v->{
             save.setEnabled(false);d.setCancelable(false);
             Runnable apply=()->{
@@ -1500,7 +1545,7 @@ public final class Library extends Activity {
                 catch(Exception e){runOnUiThread(()->{save.setEnabled(true);d.setCancelable(true);toast("Unable to save background");});}
             });
         });
-        controls.addView(buttons);FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
         lp.setMargins(dp(12),0,dp(12),dp(12));preview.addView(controls,lp);d.setContentView(preview);d.show();
     }
     String time(int ms){return String.format(Locale.ROOT,"%d:%02d",ms/60000,ms/1000%60);}

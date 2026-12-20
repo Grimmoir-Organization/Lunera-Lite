@@ -15,7 +15,7 @@ import org.json.*;
 public final class Updates extends JobService {
     static final String RELEASES="https://github.com/Grimmoir-Organization/Lunera-Lite/releases";
     static final String API="https://api.github.com/repos/Grimmoir-Organization/Lunera-Lite/releases";
-    static final int BUILD=14;
+    static final int BUILD=15;
     static final ExecutorService io=Executors.newSingleThreadExecutor();
     static SharedPreferences settings(Context c){return c.getSharedPreferences("library",0);}
     static void schedule(Context c){
@@ -73,7 +73,8 @@ public final class Updates extends JobService {
     }
     static Release find(Context c)throws Exception{
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();
-        transfer(API,bytes,1048576);
+        try{transfer(API,bytes,1048576);}
+        catch(IOException first){bytes.reset();transfer(API,bytes,1048576);}
         JSONArray list=new JSONArray(bytes.toString("UTF-8"));
         Release best=null;
         for(int i=0;i<list.length();i++){
@@ -95,6 +96,7 @@ public final class Updates extends JobService {
         return best;
     }
     static void check(Library a,TextView msg){
+        settings(a).edit().remove("installFailure"+BUILD).apply();
         msg.setText("Checking GitHub…");
         io.execute(()->{
             try{
@@ -137,25 +139,33 @@ public final class Updates extends JobService {
         }
     }
     static void download(Library a,Release r,TextView msg){
+        if(Build.VERSION.SDK_INT<26 && android.provider.Settings.Secure.getInt(a.getContentResolver(),"install_non_market_apps",1)==0){
+            msg.setText("Android blocked installs from outside the store. Review Security settings, then retry.");
+            return;
+        }
         if(Build.VERSION.SDK_INT>=26&&!a.getPackageManager().canRequestPackageInstalls()){
             msg.setText("Allow installs for Lite, then check again.");
             a.launch(new Intent("android.settings.MANAGE_UNKNOWN_APP_SOURCES",Uri.parse("package:"+a.getPackageName())));return;
         }
         msg.setText("Downloading update…");
         io.execute(()->{
+            String problem="Download failed. Check your connection or use GitHub releases.";
             File tmp=new File(a.getCacheDir(),"upgrade.apk");
             try{
                 java.security.MessageDigest md=java.security.MessageDigest.getInstance("SHA-256");
                 fetchApk(r,tmp,md);
+                problem="The download doesn’t match the published checksum. Retry later.";
                 StringBuilder hash=new StringBuilder("sha256:");
                 for(byte b:md.digest())hash.append(String.format(java.util.Locale.US,"%02x",b&255));
                 if(!hash.toString().equals(r.digest))throw new IOException();
+                problem="Package, version or signature mismatch. Your app is unchanged.";
                 PackageManager pm=a.getPackageManager();
                 PackageInfo mine=pm.getPackageInfo(a.getPackageName(),PackageManager.GET_SIGNATURES);
                 PackageInfo next=pm.getPackageArchiveInfo(tmp.getPath(),PackageManager.GET_SIGNATURES);
                 if(next==null||!mine.packageName.equals(next.packageName)||next.versionCode!=r.code||next.versionCode<=mine.versionCode||
-                   next.signatures==null||next.signatures.length==0||!Arrays.equals(mine.signatures,next.signatures)||
-                   !tmp.renameTo(UpdateFile.apk(a)))throw new IOException();
+                   next.signatures==null||next.signatures.length==0||!Arrays.equals(mine.signatures,next.signatures))throw new IOException();
+                problem="Unable to stage the update. Check free storage and installation permissions.";
+                if(!tmp.renameTo(UpdateFile.apk(a)))throw new IOException();
                 if(Build.VERSION.SDK_INT<26){
                     installLegacy(a,UpdateFile.apk(a));
                     a.runOnUiThread(()->msg.setText("Verified. Confirm installation in Android."));
@@ -167,7 +177,7 @@ public final class Updates extends JobService {
                     a.launch(new Intent(Intent.ACTION_VIEW).setDataAndType(UpdateFile.URI,"application/vnd.android.package-archive")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
                 });
-            }catch(Exception e){a.runOnUiThread(()->msg.setText("Download or verification failed. Try again."));}
+            }catch(Exception e){String reason=problem;a.runOnUiThread(()->msg.setText(reason));}
             finally{tmp.delete();}
         });
     }
@@ -199,7 +209,17 @@ public final class Updates extends JobService {
                 if(prompt!=null)try{c.startActivity(prompt.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));return;}
                 catch(RuntimeException ignored){}
             }
-            android.widget.Toast.makeText(c,"Update not installed. Check Android install permissions and try again.",android.widget.Toast.LENGTH_LONG).show();
+            String problem;
+            switch(status){
+                case PackageInstaller.STATUS_FAILURE_STORAGE:problem="Free up storage and try again.";break;
+                case PackageInstaller.STATUS_FAILURE_BLOCKED:problem="Installation blocked. Review Android security settings.";break;
+                case PackageInstaller.STATUS_FAILURE_ABORTED:problem="Installation cancelled.";break;
+                case PackageInstaller.STATUS_FAILURE_CONFLICT:problem="Installed app conflicts with this update.";break;
+                case PackageInstaller.STATUS_FAILURE_INCOMPATIBLE:problem="This update is incompatible with your device.";break;
+                default:problem="Android installer failed (code "+status+"). Try the signed APK from GitHub.";
+            }
+            settings(c).edit().putString("installFailure"+BUILD,problem).apply();
+            android.widget.Toast.makeText(c,problem,android.widget.Toast.LENGTH_LONG).show();
         }
     }
 }

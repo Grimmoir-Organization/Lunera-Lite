@@ -123,12 +123,15 @@ adb shell input keyevent 3
 sleep 3
 adb shell dumpsys media_session | grep -E 'PlaybackState.*state=3'
 adb shell am start -W -n "$pkg/.Library"
-tap Settings
-tap "Player & audio"
+adb shell input keyevent 127
+sleep 1
+tap "Open player"
+tap "Player options"
 tap "Playback controls"
 tap "Keep screen on"
 tap "Keep screen on"
 back
+tap "Player options"
 tap "Stop playback"
 tap Find
 sleep 1
