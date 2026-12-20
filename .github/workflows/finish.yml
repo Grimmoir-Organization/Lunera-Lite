@@ -1,0 +1,22 @@
+name: Verify latest release and retire superseded builds
+on:
+  push:
+    branches: [marshmallow-check]
+    paths: ['.github/workflows/finish.yml']
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          set -euo pipefail
+          api="repos/$GH_REPO"
+          test "$(gh api "$api/releases/latest" --jq .id)" = 489893669
+          gh release download v1.0.0-build.16 -p Lunera-Lite-1.0.0.apk
+          echo '8b880e3ab216f93ac42fa00f3e21d8e49d446de66b2b24075f38e7a4bb62f15f  Lunera-Lite-1.0.0.apk' | sha256sum -c -
+          test "$(gh api "$api/releases/489813094" --jq .tag_name)" = v1.0.0-build.15
+          gh api --method DELETE "$api/releases/489813094"
