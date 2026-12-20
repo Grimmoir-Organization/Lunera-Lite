@@ -1,0 +1,38 @@
+name: Publish Lunera Lite 1.0.0
+on:
+  push:
+    branches: [marshmallow-check]
+    paths: ['.github/workflows/publish12.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'Grimmoir-Organization/Lunera-Lite'
+    runs-on: ubuntu-latest
+    env:
+      GH_REPO: Grimmoir-Organization/Lunera-Lite
+      GH_TOKEN: ${{ github.token }}
+      APK: Lunera-Lite-1.0.0.apk
+      SOURCE: 5f056a17138aa735fea3ff10666799fc2fe08f99
+      TAG: v1.0.0-build.12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -euo pipefail
+          api="repos/$GH_REPO"
+          test "$(gh api "$api/git/ref/heads/main" --jq .object.sha)" = "$SOURCE"
+          bash payload.sh
+          mv app.apk "$APK"
+          sha256sum "$APK" > SHA256SUMS.txt
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" "$APK" SHA256SUMS.txt changelog.json --target "$SOURCE" --latest --title "Lunera Lite 1.0.0" --notes "Android 6+ · Build 12. Native player with compact controls, background scanning, Focus and custom photos. Install over build 11. Check selected folders, playlists and wallpaper after upgrading. Queue and preferences may reset. Physical Lenovo K3 Note performance remains unverified."
+          fi
+          mkdir check
+          gh release download "$TAG" -p "$APK" -D check
+          (cd check && sha256sum -c ../SHA256SUMS.txt)
+          test "$(gh api "$api/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
+          test "$(gh api "$api/releases/488319498" --jq .tag_name)" = "v1.0.0-build.11"
+          gh api --method DELETE "$api/releases/488319498"
