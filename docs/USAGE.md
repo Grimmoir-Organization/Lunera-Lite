@@ -7,7 +7,7 @@
 3. Tap a song to play. Tap the mini player for the full controls. Use Focus to return to the playing song, or tap the three dots for song actions.
 4. Choose **Settings → Appearance → Custom image background** to add a picture. You can also edit a folder banner.
 
-On upgrade, Lite attempts to import selected folders, favourites, local playlists and recent history from the old private files. This depends on matching paths and MediaStore IDs. Check your selections after updating. The old queue, usage records and some preferences including the wallpaper may need to be set up again. Uninstalling clears private app data.
+If you are updating from a previous Lite build, keep the existing app installed. Uninstalling removes private app data. Use **Settings → Backup & restore** before changing devices.
 
 ## Design and performance
 
@@ -17,10 +17,10 @@ Under **Settings → Software Update**, check GitHub releases manually or allow 
 
 ## Player controls
 
-Tap the broadcast icon on Now playing to open Audio devices. Tap the volume percentage to reveal the slider, or use the hardware buttons. Hold the device card to change the device name or icon. Android 9+ can request a preferred MediaPlayer output. On older phones the system controls routing. The list and current route depend on the outputs Android exposes. The Auto, High and Low preference is saved, as in Lunera 2.1.10.3. Local files keep their original encoding.
+Tap the broadcast icon on Now playing to open Audio devices. Tap the volume percentage to reveal the slider, or use the hardware buttons. Hold the device card to change the device name or icon. Android 9+ can request a preferred MediaPlayer output. On older phones the system controls routing. The list and current route depend on the outputs Android exposes. Lite saves your Auto, High or Low selection. Local files keep their original encoding.
 
 Sleep timer opens a 5–120 minute slider in five-minute steps. OK applies edits, Cancel discards them, and Turn off cancels a running timer. With Finish the song enabled, playback continues to the next natural track boundary after expiry.
 
 ## Android 6 update compatibility
 
-Some older Android trust stores reject the GitHub release download host. If build 12 or 13 cannot download an update, install the latest signed APK over the existing app once. Keep app data by leaving the old installation in place.
+Some older Android trust stores reject the GitHub release download host. If an older build cannot download an update, install the latest signed APK over the existing app once. Keep app data by leaving the old installation in place.

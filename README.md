@@ -1,28 +1,51 @@
 # Lunera Lite
 
-An offline music player for Android 6.0 and later. Lite uses Android Views and MediaPlayer. Songs and listening history stay on the device. GitHub provides release checks and downloads.
+**1.0.0 Stable** · Build 18 · Android 6.0+ · 128 KB
 
-[Install the published APK](https://github.com/Grimmoir-Organization/Lunera-Lite/releases/latest/download/Lunera-Lite-1.0.0.apk) · [Using Lite](docs/USAGE.md) · [Build and test](docs/BUILDING.md) · [Forking](docs/FORKING.md)
+Lunera Lite plays music stored on your phone. It opens directly to your library and uses native Android controls for playback. Songs, playlists and listening history stay on your device. The app connects to GitHub for software updates.
 
-## Run a development copy
+[Download the signed APK](https://github.com/Grimmoir-Organization/Lunera-Lite/releases/latest/download/Lunera-Lite-1.0.0.apk) · [Release notes](CHANGELOG.md) · [Checksums](https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.0.0-build.18/SHA256SUMS.txt)
 
-Open the repository root in Android Studio. Use JDK 21 and install Android SDK Platform 36 and Build Tools 36.0.0. Select the **app** configuration and run **debug**. The debug application ID ends in `.debug`, so it keeps a separate library from the installed player.
+## Start listening
 
-From a terminal, run `./gradlew :app:assembleDebug` or `gradlew.bat :app:assembleDebug` on Windows. For the small release APK, use [the SDK-only build](docs/BUILDING.md#compact-apk). Both use the same Java files, manifest and resources.
+1. Install the APK and allow access to local audio. If you already use Build 17, open **Settings → Software Update → Check for updates** and install over your current copy. Keep the app installed to preserve your data.
+2. Select the folders you want and tap **Apply**. Use **Folders in All Songs** to choose which folders appear in the combined list.
+3. Tap a track, then open the mini player. Use **Focus** to return to the playing track in your library.
 
-## Find the code
-
-| I want to change | Start here |
+| Feature | What you can do |
 | --- | --- |
-| Library, search or music folders | [Library](app/src/main/java/org/grimmoir/luneralite/Library.java), [LibrarySearch](app/src/main/java/org/grimmoir/luneralite/LibrarySearch.java), [MusicFolders](app/src/main/java/org/grimmoir/luneralite/MusicFolders.java) |
-| Now playing, queue or sleep timer | [PlayerScreen](app/src/main/java/org/grimmoir/luneralite/PlayerScreen.java) |
-| Playback service and playback order | [Playback](app/src/main/java/org/grimmoir/luneralite/Playback.java), [Order](app/src/main/java/org/grimmoir/luneralite/playback/Order.java) |
-| Equalizer and audio output | [TonePanel](app/src/main/java/org/grimmoir/luneralite/TonePanel.java), [Devices](app/src/main/java/org/grimmoir/luneralite/Devices.java) |
-| Settings and analytics | [SettingsScreen](app/src/main/java/org/grimmoir/luneralite/SettingsScreen.java), [Insights](app/src/main/java/org/grimmoir/luneralite/Insights.java) |
-| GitHub releases | [ReleaseConfig](app/src/main/java/org/grimmoir/luneralite/ReleaseConfig.java), [Update guide](docs/UPDATES.md) |
+| Library | Search songs, browse folders, manage playlists, mark favourites and revisit history |
+| Now playing | Manage the queue, read available lyrics, set a sleep timer and use notification or lock-screen controls |
+| Sound | Change volume, adjust speed and pitch, select an EQ preset or reset all bands |
+| Personalization | Choose a theme, edit background images and customize collection banners |
+| Listening activity | Explore seven days of listening, view daily totals and check your busiest day |
 
-See the [architecture guide](docs/ARCHITECTURE.md) for the remaining features and data flow.
+Audio effects and output routing depend on the device. See the [user guide](docs/USAGE.md) for details.
 
-## Contribute
+## Build a development copy
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md), [test results](docs/VALIDATION.md), [changes](CHANGELOG.md) and the [security policy](SECURITY.md). The project is licensed under [GNU GPL v3](LICENSE).
+Open the repository root in Android Studio with JDK 21, Android SDK Platform 36 and Build Tools 36.0.0. Select **app → debug** or run the wrapper from the repository root.
+
+```sh
+./gradlew :app:assembleDebug
+```
+
+On Windows use `gradlew.bat :app:assembleDebug`. The debug app has a separate application ID and data directory. You can install it alongside stable Lite without the release key.
+
+For the compact APK, set `ANDROID_HOME` and run `bash build.sh` on Linux. Both paths compile the same Java source and resources. See [building and testing](docs/BUILDING.md).
+
+## Find your way around the repository
+
+| Path | Contents |
+| --- | --- |
+| [app/src/main/java](app/src/main/java/org/grimmoir/luneralite) | Android entry points, feature controllers, data, playback, analytics, lyrics and UI components |
+| [app/src/main/res](app/src/main/res) | Notification layouts, artwork and icons |
+| [app/src/test](app/src/test) | Queue and lyric parsing tests |
+| [scripts](scripts) | APK compatibility checks, standalone tests and emulator automation |
+| [.github/workflows](.github/workflows) | Android 6 and Gradle verification |
+| [gradle.properties](gradle.properties) | Application ID, version and build number |
+| [docs](docs/README.md) | Architecture, build, signing, update and verification guides |
+
+**Creating a fork?** Start with [Forking Lite](docs/FORKING.md). Give your build a distinct application ID, configure [ReleaseConfig.java](app/src/main/java/org/grimmoir/luneralite/ReleaseConfig.java) for your own GitHub repository and use your own signing key.
+
+[Architecture](docs/ARCHITECTURE.md) · [Test results](docs/VALIDATION.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [GNU GPL v3](LICENSE)
