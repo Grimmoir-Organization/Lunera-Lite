@@ -201,8 +201,8 @@ final class TrackActions {
       host.toast("Use a song’s three dots to save a queue");
       return;
     }
-    host.choose(
-        t == null ? "Saved queues" : "Add to a queue",
+    new ChoiceSheet(host).destinations(
+        t == null ? ChoiceSheet.Kind.SAVED : ChoiceSheet.Kind.QUEUE,
         names.toArray(new String[0]),
         i -> {
           if (t == null) {
@@ -384,8 +384,8 @@ final class TrackActions {
       return;
     }
     String[] destinations = folders.toArray(new String[0]);
-    host.choose(
-        "Move to a folder",
+    new ChoiceSheet(host).destinations(
+        ChoiceSheet.Kind.FOLDER,
         destinations,
         i -> {
           String dest = destinations[i];
