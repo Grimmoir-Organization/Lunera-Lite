@@ -4,6 +4,16 @@ adb install -g app.apk
 adb shell dumpsys package "$PKG" | grep "versionCode=12 "
 # Disposable emulator only, allow the system installer to accept an external APK.
 adb shell settings put secure install_non_market_apps 1
+url=https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.0.0-build.13/Lunera-Lite-1.0.0.apk
+curl -fsSL "$url" -o candidate.apk
+adb push candidate.apk /data/local/tmp/candidate.tmp
+adb push candidate.apk /data/local/tmp/candidate.apk
+jar=$(find "$ANDROID_HOME/platforms" -name android.jar |sort -V|tail -1)
+d8=$(find "$ANDROID_HOME/build-tools" -name d8|sort -V|tail -1)
+javac -source 8 -target 8 -cp "$jar" Probe.java
+"$d8" --min-api 23 --lib "$jar" --output probe.jar Probe.class
+adb push probe.jar /data/local/tmp/
+timeout 45 adb shell CLASSPATH=/data/local/tmp/probe.jar app_process / Probe "$url" || true
 prepare_library
 tap Music
 tap Apply
@@ -26,6 +36,8 @@ shot installer
 adb shell dumpsys window windows | grep mCurrentFocus
 adb shell dumpsys package "$PKG"|grep versionCode
 adb logcat -d |grep -Ei 'PackageParser|PackageInstaller|upgrade.tmp|ActivityNotFound|Failed to parse'|tail -12 || true
+adb shell uiautomator dump /sdcard/view.xml; adb exec-out cat /sdcard/view.xml >/tmp/check.xml
+if grep -q "verification failed" /tmp/check.xml;then tap "Check for updates";sleep 6;tap "Update & install";sleep 15;fi
 tap Install
 sleep 6
 adb shell dumpsys package "$PKG"|grep 'versionCode=13 '
