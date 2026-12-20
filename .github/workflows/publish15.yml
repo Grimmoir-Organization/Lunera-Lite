@@ -1,0 +1,36 @@
+name: Publish Lunera Lite 1.0.0
+on:
+  push:
+    branches: [marshmallow-check]
+    paths: ['.github/workflows/publish15.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'Grimmoir-Organization/Lunera-Lite'
+    runs-on: ubuntu-latest
+    env:
+      GH_REPO: Grimmoir-Organization/Lunera-Lite
+      GH_TOKEN: ${{ github.token }}
+      APK: Lunera-Lite-1.0.0.apk
+      SOURCE: 6aaff0f8d103b83d957da154f9e5fb95db8ffc00
+      TAG: v1.0.0-build.15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -euo pipefail
+          api="repos/$GH_REPO"
+          test "$(gh api "$api/git/ref/heads/main" --jq .object.sha)" = "$SOURCE"
+          bash payload.sh
+          mv app.apk "$APK"
+          sha256sum "$APK" > SHA256SUMS.txt
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" "$APK" SHA256SUMS.txt changelog.json --target "$SOURCE" --latest --title "Lunera Lite 1.0.0" --notes "Build 15 · New wallpaper editor, equalizer presets and response graph, seven-day listening chart and offline release notes. Player controls live in Now playing. From build 14 open Settings → Software Update → Check for updates. Confirm installation in Android."
+          fi
+          mkdir check
+          gh release download "$TAG" -p "$APK" -D check
+          (cd check && sha256sum -c ../SHA256SUMS.txt)
+          test "$(gh api "$api/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
