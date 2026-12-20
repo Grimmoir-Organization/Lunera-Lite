@@ -1,4 +1,4 @@
-name: Test Android 6 updater repair from build 14 to 15
+name: Verify in-app installation from signed build 14 after GitHub quota reset
 on:
   push:
     branches: [marshmallow-check]
