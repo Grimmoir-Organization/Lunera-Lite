@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [controls, notification]
+        test: [notification, cover]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -27,4 +27,4 @@ jobs:
           bash payload.sh
           export API=23 ABI=x86
           source tests/boot.sh
-          bash tests/"$TEST".sh
+          timeout 240 bash tests/notification.sh

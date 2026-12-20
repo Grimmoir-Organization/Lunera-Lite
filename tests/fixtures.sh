@@ -39,7 +39,7 @@ shot(){
 tap(){
   sleep 1
   adb shell rm -f /sdcard/view.xml
-  adb shell uiautomator dump /sdcard/view.xml
+  timeout 25 adb shell uiautomator dump /sdcard/view.xml
   adb exec-out cat /sdcard/view.xml > /tmp/view.xml
   read -r x y < <(python3 - "$1" <<'PY'
 import sys,re,xml.etree.ElementTree as ET

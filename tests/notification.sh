@@ -1,16 +1,27 @@
 set -euo pipefail
 source tests/fixtures.sh
 adb install -g app.apk
+adb shell wm size 720x1280
+adb shell wm density 320
+if [ "${TEST:-notification}" = cover ]; then
+  if ! command -v ffmpeg;then sudo apt-get update -qq;sudo apt-get install -y -qq ffmpeg >/tmp/install.log;fi
+  ffmpeg -loglevel error -f lavfi -i "testsrc=size=500x500:rate=1" -frames:v 1 -threads 1 /tmp/cover.jpg
+  ffmpeg -loglevel error -i /tmp/Check.wav -i /tmp/cover.jpg -map 0:a -map 1:v -c:a libmp3lame -c:v copy -metadata title=Moonlight -metadata artist=Grimmoir -metadata album=Test -id3v2_version 3 -disposition:v attached_pic /tmp/Album.mp3
+  adb push /tmp/Album.mp3 /sdcard/Music/Album.mp3
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Music/Album.mp3
+  sleep 3
+fi
 prepare_library
 tap Music
 tap Apply
-tap 'Check(.wav)?'
+if [ "${TEST:-notification}" = cover ];then tap Moonlight;else tap "Check(.wav)?";fi
 sleep 2
 adb shell input keyevent 3
 sleep 1
-adb shell input swipe 500 0 500 1650 500
+adb shell input swipe 350 1 350 1040 500
 sleep 2
 shot shade
+if [ "${TEST:-notification}" = cover ];then exit 0;fi
 adb shell dumpsys notification|grep -iE 'org.grimmoir|RemoteViews'|head -20 || true
 tap Pause
 adb shell dumpsys media_session|grep 'PlaybackState.*state=2'
@@ -20,7 +31,7 @@ adb shell dumpsys media_session|grep 'PlaybackState.*state=3'
 tap Next
 sleep 2
 shot next
-tap 'Check(.wav)?'
+if [ "${TEST:-notification}" = cover ];then tap Moonlight;else tap "Check(.wav)?";fi
 sleep 1
 adb shell input keyevent 127
 sleep 1
