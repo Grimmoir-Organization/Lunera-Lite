@@ -10,7 +10,7 @@ sdkmanager "platform-tools" "$target" "emulator" > /tmp/sdk.log || { tail -c 130
 echo no | avdmanager create avd --name lite --package "$target"
 sed -i -E "/^hw.lcd.(height|width|density) *=/d" "$ANDROID_AVD_HOME/lite.avd/config.ini"
 printf "\nhw.lcd.width=1080\nhw.lcd.height=1920\nhw.lcd.density=480\n" >> "$ANDROID_AVD_HOME/lite.avd/config.ini"
-emulator -avd lite -skin 1080x1920 -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > /tmp/emulator.log 2>&1 &
+emulator -avd lite -skin 1080x1920 -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 1024 > /tmp/emulator.log 2>&1 &
 trap 'tail -6 /tmp/emulator.log; timeout 10 adb logcat -d -b crash |head -90; timeout 10 adb logcat -d |grep -E "AndroidRuntime|FATAL|CrashHandler|NoSuchMethod|NoClassDefFound|VerifyError|linker:|UnsatisfiedLink" | tail -70' EXIT
 python3 - <<'PY'
 import wave
