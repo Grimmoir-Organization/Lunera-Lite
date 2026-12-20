@@ -5,3 +5,14 @@ build/
 *.apk
 *.txt
 buildlog
+.gradle/
+.idea/
+local.properties
+*.iml
+*.idsig
+*.class
+*.pem
+*.key
+.env
+__pycache__/
+*.log
