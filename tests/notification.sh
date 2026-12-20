@@ -16,6 +16,21 @@ tap Music
 tap Apply
 if [ "${TEST:-notification}" = cover ];then tap Moonlight;else tap "Check(.wav)?";fi
 sleep 2
+if [ "${TEST:-notification}" = lock ];then
+  adb shell settings put secure lock_screen_show_notifications 1
+  adb shell settings put secure lock_screen_allow_private_notifications 1
+  adb shell input keyevent KEYCODE_SLEEP
+  sleep 6
+  adb shell input keyevent KEYCODE_WAKEUP
+  sleep 5
+  adb shell dumpsys power |grep -Ei "Wakefulness|Display Power" || true
+  timeout 20 adb shell screencap -p /sdcard/lock.png
+  adb pull /sdcard/lock.png /tmp/lock.png
+  echo SNAP-lock
+  base64 -w 3000 /tmp/lock.png
+  echo END-lock
+  exit 0
+fi
 adb shell input keyevent 3
 sleep 1
 adb shell input swipe 350 1 350 1040 500
@@ -38,9 +53,4 @@ sleep 1
 shot opened
 adb shell uiautomator dump /sdcard/view.xml
 adb exec-out cat /sdcard/view.xml |grep 'Now playing' >/dev/null
-adb shell input keyevent 26
-sleep 2
-adb shell input keyevent 26
-sleep 2
-shot locked
 if adb logcat -d -b crash|grep FATAL;then exit 1;fi
