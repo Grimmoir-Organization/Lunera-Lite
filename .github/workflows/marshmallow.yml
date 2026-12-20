@@ -1,0 +1,32 @@
+name: Android 6 playback and navigation
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  api23:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [device, stress, permissions, controls]
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Start API 23
+        run: |
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$PATH"
+          sdkmanager "platform-tools" "system-images;android-23;default;x86" "emulator" "platforms;android-36" "build-tools;36.0.0" > /tmp/sdk.log
+          echo no | avdmanager create avd --name lite --package "system-images;android-23;default;x86"
+          emulator -avd lite -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 1024 > /tmp/emulator.log 2>&1 &
+          bash build.sh
+          python3 tests/check.py
+          test -f build/unsigned.apk && test "$(stat -c %s build/unsigned.apk)" -lt 5000000
+          keytool -genkeypair -keystore /tmp/test.p12 -alias test -storepass android -keyalg RSA -validity 2 -dname CN=Test
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:android --out app.apk build/unsigned.apk
+          bash tests/${{ matrix.suite }}.sh || { tail -40 /tmp/emulator.log; timeout 15 adb logcat -d -b crash | tail -100; exit 1; }
