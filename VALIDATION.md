@@ -3,6 +3,8 @@
 Signed APK size 106,990 bytes. SHA-256 `28e020cfdf15cc8551c9a356133fd72d630d178575d1c1e983cefa6fdcd6b3b5`. Signed with the same certificate as build 14. Local API screening, queue and lyric tests passed.
 
 [Android 6 UI checks](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50598237960) ran the signed APK on x86 with 1 GB configured RAM. Verified the Settings list, Software Update, offline notes, listening chart and About. Changed presets and checked playback controls, transitions and stop in the player menu. Selected a wallpaper, rotated, flipped, previewed, reset and applied it. Reopened the editor after restarting the app. These checks don't measure acoustic output or physical Lenovo device performance.
+[Live update test](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50599104660) passed directly from published build 14. The emulator permitted external installations. Software Update found build 15, Android showed the confirmation prompt, the installed version code became 15 and the selected music folder remained available. Playback state was active after selecting the test WAV. An earlier runner had exhausted its unauthenticated GitHub API quota and could not check for releases.
+
 
 # Lunera Lite 1.0.0 build 14
 
