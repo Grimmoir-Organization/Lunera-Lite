@@ -203,8 +203,8 @@ final class CollectionScreen {
       if (id.startsWith("list:")) names.add(id.substring(5));
     Collections.sort(names);
     names.add(0, "Create playlist");
-    host.choose(
-        "Playlists",
+    new ChoiceSheet(host).destinations(
+        ChoiceSheet.Kind.PLAYLIST,
         names.toArray(new String[0]),
         i -> {
           if (i == 0)

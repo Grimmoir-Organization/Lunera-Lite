@@ -206,51 +206,6 @@ public final class Library extends Activity {
     return v;
   }
 
-  void choose(String name, String[] values, Pick pick) {
-    LinearLayout items = box(false);
-    Dialog d = sheet(name, items);
-    ListView choices = new ListView(this);
-    choices.setDivider(new ColorDrawable(SOFT));
-    choices.setDividerHeight(1);
-    choices.setAdapter(
-        new BaseAdapter() {
-          public int getCount() {
-            return values.length;
-          }
-
-          public String getItem(int i) {
-            return values[i];
-          }
-
-          public long getItemId(int i) {
-            return i;
-          }
-
-          public View getView(int i, View old, ViewGroup parent) {
-            TextView v = old == null ? label("", 16, FG) : (TextView) old;
-            v.setText(values[i]);
-            v.setMinHeight(dp(52));
-            int icon = name.equals("Play queue") ? Glyph.SONG : Glyph.RIGHT;
-            if (values[i].toLowerCase(Locale.ROOT).contains("favourite")) icon = Glyph.FAV;
-            v.setCompoundDrawables(new Glyph(icon, PINK, dp(18)), null, null, null);
-            v.setCompoundDrawablePadding(dp(12));
-            return v;
-          }
-        });
-    choices.setOnItemClickListener(
-        (p, v, i, id) -> {
-          d.dismiss();
-          pick.accept(i);
-        });
-    items.addView(
-        choices,
-        -1,
-        Math.min(
-            dp(53) * Math.min(10, values.length),
-            getResources().getDisplayMetrics().heightPixels / 2));
-    d.show();
-  }
-
   void input(String name, TextInput result) {
     LinearLayout body = box(false);
     body.setGravity(Gravity.TOP);
@@ -826,10 +781,13 @@ public final class Library extends Activity {
     audio.select(visible, audio.random.nextInt(visible.size()));
   }
 
+  int sortIndex() {
+    return prefs.getInt("sort" + tab, tab == 0 || tab == 1 ? 0 : -1);
+  }
+
   void order() {
-    choose(
-        "Sort by",
-        new String[] {"Title", "Artist", "Duration", "Recently added"},
+    new ChoiceSheet(this).sort(
+        sortIndex(),
         i -> {
           prefs.edit().putInt("sort" + tab, i).apply();
           refresh();
@@ -839,7 +797,7 @@ public final class Library extends Activity {
 
   void arrange() {
     if (groupsOpen()) return;
-    int which = prefs.getInt("sort" + tab, tab == 0 || tab == 1 ? 0 : -1);
+    int which = sortIndex();
     if (which < 0) return;
     Collections.sort(
         visible,

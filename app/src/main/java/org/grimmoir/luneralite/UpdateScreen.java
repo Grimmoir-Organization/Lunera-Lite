@@ -27,14 +27,14 @@ final class UpdateScreen {
     Page p = host.new Page("What’s new");
     host.settingsScreen.identity(p);
     LinearLayout b = p.block();
-    host.heading(b, "First stable release");
-    host.note(b, "Lunera Lite 1.0.0 keeps your music library, favourites and settings when you update.");
+    host.heading(b, "See the current sort");
+    host.note(b, "Sort by now marks your selection and explains the order before you tap.");
     b = p.block();
-    host.heading(b, "Playback and sound");
-    host.note(b, "Use Focus to find the current track. Adjust volume in Audio devices or reset the equalizer in one tap.");
+    host.heading(b, "Playlists and queues");
+    host.note(b, "Find the create action at the top and see how many tracks each collection holds.");
     b = p.block();
-    host.heading(b, "For developers");
-    host.note(b, "The source now opens in Android Studio. Debug builds install alongside the stable app.");
+    host.heading(b, "Move to a folder");
+    host.note(b, "Compare folder names and paths before choosing where to move a song.");
     if (installed) {
       p.dialog.setCancelable(false);
       p.host.getChildAt(0).setVisibility(View.GONE);
