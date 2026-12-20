@@ -1,3 +1,9 @@
+# Lunera Lite 1.0.0 build 14
+
+The signed APK is 98,798 bytes. SHA-256 `5c6f157b5f479e073facba889560e7ee7529eaa864089f91df580c7082ac768a`. Static APK and API checks, signing verification and queue and lyric tests passed.
+
+The [build 12 download diagnostic](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50589084523) reproduced a TLS certificate path error on Android 6. The release API was reachable. The same APK parsed correctly with both .tmp and .apk file names. Build 14 uses a GitHub Contents API mirror on older devices, checks the digest against release metadata and verifies package identity and signature before installation.
+
 # Lunera Lite 1.0.0 build 13
 
 - APK size 98,798 bytes, SHA-256 `994180383872597feceb9378aa22cffcfb2ac01bb6ffb6b95d370c285f0fbe1f`.

@@ -1083,7 +1083,7 @@ public final class Library extends Activity {
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);if("lite.UPDATE".equals(i.getAction()))software();}
     void software(){
         Page page=new Page("Software Update");
-        note(page.body,"Lunera Lite 1.0.0  ·  Build 13");
+        note(page.body,"Lunera Lite 1.0.0  ·  Build 14");
         LinearLayout b=page.block();
         TextView result=label("Stable releases from GitHub",14,MUTED);
         result.setSingleLine(false);
@@ -1219,7 +1219,7 @@ public final class Library extends Activity {
     }
     List<Track> allTracks=Collections.emptyList();
     void about(){
-        Page p=new Page("About Lunera");note(p.body,"Lunera Lite 1.0.0   ·   Build 13");
+        Page p=new Page("About Lunera");note(p.body,"Lunera Lite 1.0.0   ·   Build 14");
         settingsRow(p.block(),"Last crash report",Glyph.LIST,GRAY,this::report);
         settingsRow(p.block(),"Source code",Glyph.INFO,BLUE,()->launch(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/Grimmoir-Organization/Lunera-Lite"))));
         note(p.body,"Offline music player   ·   GPL v3");p.show();

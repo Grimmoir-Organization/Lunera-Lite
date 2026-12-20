@@ -15,7 +15,7 @@ import org.json.*;
 public final class Updates extends JobService {
     static final String RELEASES="https://github.com/Grimmoir-Organization/Lunera-Lite/releases";
     static final String API="https://api.github.com/repos/Grimmoir-Organization/Lunera-Lite/releases";
-    static final int BUILD=13;
+    static final int BUILD=14;
     static final ExecutorService io=Executors.newSingleThreadExecutor();
     static SharedPreferences settings(Context c){return c.getSharedPreferences("library",0);}
     static void schedule(Context c){
@@ -112,6 +112,30 @@ public final class Updates extends JobService {
             }catch(Exception e){a.runOnUiThread(()->msg.setText("Couldn’t reach GitHub. Try again."));}
         });
     }
+    static void fetchApk(Release r,File file,java.security.MessageDigest md)throws Exception{
+        // Older trust stores can reach the API but reject the release CDN.
+        // Use the identical signed bytes over verified HTTPS in that case.
+        if(Build.VERSION.SDK_INT>=26){
+            try(OutputStream out=new java.security.DigestOutputStream(new FileOutputStream(file),md)){
+                transfer(r.url,out,16000000);return;
+            }catch(IOException unavailable){md.reset();}
+        }
+        try{
+            ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+            transfer(API.substring(0,API.lastIndexOf('/'))+"/contents/"+r.code+".apk?ref=lite-updates",bytes,1550000);
+            JSONObject asset=new JSONObject(bytes.toString("UTF-8"));
+            if(!"base64".equals(asset.getString("encoding")))throw new IOException();
+            byte[] apk=android.util.Base64.decode(asset.getString("content"),android.util.Base64.DEFAULT);
+            try(FileOutputStream out=new FileOutputStream(file)){out.write(apk);}
+            md.update(apk);
+        }catch(Exception ex){
+            if(Build.VERSION.SDK_INT>=26)throw ex;
+            md.reset();
+            try(OutputStream out=new java.security.DigestOutputStream(new FileOutputStream(file),md)){
+                transfer(r.url,out,16000000);
+            }
+        }
+    }
     static void download(Library a,Release r,TextView msg){
         if(Build.VERSION.SDK_INT>=26&&!a.getPackageManager().canRequestPackageInstalls()){
             msg.setText("Allow installs for Lite, then check again.");
@@ -122,7 +146,7 @@ public final class Updates extends JobService {
             File tmp=new File(a.getCacheDir(),"upgrade.apk");
             try{
                 java.security.MessageDigest md=java.security.MessageDigest.getInstance("SHA-256");
-                try(OutputStream out=new java.security.DigestOutputStream(new FileOutputStream(tmp),md)){transfer(r.url,out,16000000);}
+                fetchApk(r,tmp,md);
                 StringBuilder hash=new StringBuilder("sha256:");
                 for(byte b:md.digest())hash.append(String.format(java.util.Locale.US,"%02x",b&255));
                 if(!hash.toString().equals(r.digest))throw new IOException();
@@ -132,6 +156,11 @@ public final class Updates extends JobService {
                 if(next==null||!mine.packageName.equals(next.packageName)||next.versionCode!=r.code||next.versionCode<=mine.versionCode||
                    next.signatures==null||next.signatures.length==0||!Arrays.equals(mine.signatures,next.signatures)||
                    !tmp.renameTo(UpdateFile.apk(a)))throw new IOException();
+                if(Build.VERSION.SDK_INT<26){
+                    installLegacy(a,UpdateFile.apk(a));
+                    a.runOnUiThread(()->msg.setText("Verified. Confirm installation in Android."));
+                    return;
+                }
                 a.runOnUiThread(()->{
                     if(a.isDestroyed())return;
                     msg.setText("Verified. Confirm installation in Android.");
@@ -141,5 +170,36 @@ public final class Updates extends JobService {
             }catch(Exception e){a.runOnUiThread(()->msg.setText("Download or verification failed. Try again."));}
             finally{tmp.delete();}
         });
+    }
+
+    // On Marshmallow the stock installer may reject content URIs. Stream the
+    // verified APK into a user-confirmed session in the system installer.
+    static void installLegacy(Context c,File apk)throws IOException{
+        PackageInstaller installer=c.getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params=new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppPackageName(c.getPackageName());
+        int id=installer.createSession(params);
+        boolean sent=false;
+        try(PackageInstaller.Session session=installer.openSession(id)){
+            try(InputStream in=new FileInputStream(apk);OutputStream out=session.openWrite("base.apk",0,apk.length())){
+                byte[] bytes=new byte[16384];int n;
+                while((n=in.read(bytes))!=-1)out.write(bytes,0,n);
+                session.fsync(out);
+            }
+            PendingIntent result=PendingIntent.getBroadcast(c,id,new Intent(c,InstallResult.class),PendingIntent.FLAG_UPDATE_CURRENT);
+            session.commit(result.getIntentSender());sent=true;
+        }finally{if(!sent)installer.abandonSession(id);}
+    }
+    public static final class InstallResult extends BroadcastReceiver {
+        public void onReceive(Context c,Intent i){
+            int status=i.getIntExtra(PackageInstaller.EXTRA_STATUS,PackageInstaller.STATUS_FAILURE);
+            if(status==PackageInstaller.STATUS_SUCCESS)return;
+            if(status==PackageInstaller.STATUS_PENDING_USER_ACTION){
+                Intent prompt=i.getParcelableExtra(Intent.EXTRA_INTENT);
+                if(prompt!=null)try{c.startActivity(prompt.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));return;}
+                catch(RuntimeException ignored){}
+            }
+            android.widget.Toast.makeText(c,"Update not installed. Check Android install permissions and try again.",android.widget.Toast.LENGTH_LONG).show();
+        }
     }
 }

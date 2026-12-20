@@ -2,7 +2,7 @@
 
 [Install the latest signed APK](https://github.com/Grimmoir-Organization/Lunera-Lite/releases/latest/download/Lunera-Lite-1.0.0.apk) · [Validation](VALIDATION.md)
 
-Build 13 is a native Android music player for Android 6.0 and later. Music stays on the device. Internet access is used for GitHub release checks and downloads.
+Build 14 is a native Android music player for Android 6.0 and later. Music stays on the device. Internet access is used for GitHub release checks and downloads.
 
 ### Getting started
 
@@ -30,3 +30,9 @@ Run the Android 6 workflow for a disposable test install. See tests/device.sh fo
 Tap the broadcast icon on Now playing to open Audio devices. Adjust volume there or with the hardware buttons. Use the pencil to change the device name or icon. Android 9+ can request a preferred MediaPlayer output. On older phones the system controls routing. The list and current route depend on the outputs Android exposes. The Auto, High and Low preference is saved, as in Lunera 2.1.10.3. Local files keep their original encoding.
 
 Sleep timer opens a 5–120 minute slider in five-minute steps. OK applies edits, Cancel discards them, and Turn off cancels a running timer. With Finish the song enabled, playback continues to the next natural track boundary after expiry.
+
+### Android 6 update compatibility
+
+Some older Android trust stores reject the GitHub release download host. If build 12 or 13 cannot download an update, install the latest signed APK over the existing app once. Keep app data by leaving the old installation in place.
+
+For new releases, publish the identical signed APK as VERSION_CODE.apk in the lite-updates branch and attach it to the GitHub release with a v1.0.0-build.VERSION_CODE tag. Keep the mirror below the GitHub Contents API inline limit of 1 MiB. Android 6 and 7 try the API first and use a user-confirmed PackageInstaller session. A trusted HTTPS connection, release SHA-256, matching signature, package and version checks are required. No custom trust policy is used.
