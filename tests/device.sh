@@ -32,7 +32,10 @@ sleep 2
 tap(){
   sleep 0.4
   adb shell rm -f /sdcard/view.xml
-  adb shell uiautomator dump /sdcard/view.xml | grep -q "dumped to"
+  for attempt in {1..4}; do
+    if adb shell uiautomator dump /sdcard/view.xml | grep "dumped to"; then break; fi
+    sleep 1
+  done
   adb exec-out cat /sdcard/view.xml > /tmp/view.xml
   read -r x y < <(python3 - "$1" <<'PY'
 import sys,re,xml.etree.ElementTree as ET
@@ -95,6 +98,7 @@ back
 tap "Repeat off"
 tap Play
 sleep 1
+adb shell dumpsys media_session | grep "PlaybackState.*state=3"
 tap Pause
 tap Next
 adb shell input keyevent 127

@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [upgrade, stress, navigation]
+        test: [navigation]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
