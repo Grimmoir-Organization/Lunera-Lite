@@ -17,7 +17,7 @@ public final class Diagnostics extends Application {
           Throwable original = error;
           try (PrintWriter out = new PrintWriter(openFileOutput(FILE, MODE_PRIVATE))) {
             out.println(
-                "Lunera Lite 1.0.0 (build 12) / API "
+                "Lunera Lite " + BuildConfig.VERSION_NAME + " (build " + BuildConfig.VERSION_CODE + ") / API "
                     + Build.VERSION.SDK_INT
                     + " / "
                     + Build.MODEL);

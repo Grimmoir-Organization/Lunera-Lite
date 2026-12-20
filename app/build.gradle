@@ -13,6 +13,7 @@ android {
         versionName = providers.gradleProperty('liteName').get()
     }
 
+    buildFeatures { buildConfig = true }
     buildTypes {
         debug { applicationIdSuffix = '.debug' }
         release { minifyEnabled = false }

@@ -9,8 +9,11 @@ with zipfile.ZipFile(apk) as z:
     assert not any(name.endswith('.so') for name in z.namelist())
     assert z.read('classes.dex')[:8]==b'dex\n035\0'
 meta=subprocess.check_output([tools/'aapt','dump','badging',apk],text=True)
-assert "sdkVersion:'23'" in meta and "versionName='1.0.0'" in meta
-assert "versionCode='17'" in meta
+config = dict(line.split("=", 1) for line in Path("gradle.properties").read_text().splitlines() if line.startswith("lite") and "=" in line)
+assert "sdkVersion:'23'" in meta
+assert f"package: name='{config['liteId']}'" in meta
+assert f"versionCode='{config['liteCode']}'" in meta
+assert f"versionName='{config['liteName']}'" in meta
 assert 'android.permission.INTERNET' in meta
 api=ET.parse(home/'platforms/android-36/data/api-versions.xml')
 classes={c.get('name'):c for c in api.findall('class')}

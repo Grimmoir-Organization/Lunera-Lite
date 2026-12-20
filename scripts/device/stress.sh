@@ -31,7 +31,7 @@ tap Apply
 shot library
 for i in {1..3};do
   adb shell am force-stop "$PKG"
-  adb shell am start -W -n "$PKG/.Library"
+  adb shell am start -W -n "$PKG/org.grimmoir.luneralite.Library"
   sleep 3
   adb shell dumpsys meminfo "$PKG"|grep TOTAL
 done

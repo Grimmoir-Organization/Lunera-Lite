@@ -106,7 +106,7 @@ final class SettingsScreen {
     LinearLayout titles = host.box(false);
     host.heading(titles, "Lunera Lite").setPadding(host.dp(12), 0, 0, 0);
     TextView version =
-        host.label("1.0.0   ·   Build " + Updates.BUILD + "   ·   Stable", 13, host.MUTED);
+        host.label(BuildConfig.VERSION_NAME + "   ·   Build " + Updates.BUILD + "   ·   Stable", 13, host.MUTED);
     version.setPadding(host.dp(12), host.dp(4), 0, 0);
     titles.addView(version);
     host.fill(row, titles);
@@ -363,7 +363,7 @@ final class SettingsScreen {
             host.launch(
                 new Intent(
                     Intent.ACTION_VIEW,
-                    android.net.Uri.parse("https://github.com/" + ReleaseConfig.REPO + ""))));
+                    android.net.Uri.parse("https://github.com/" + ReleaseConfig.REPO))));
     settingsRow(
         links,
         "GNU GPL v3",

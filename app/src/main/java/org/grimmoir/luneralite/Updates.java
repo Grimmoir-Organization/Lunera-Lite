@@ -16,7 +16,7 @@ import org.json.*;
 public final class Updates extends JobService {
   static final String RELEASES = "https://github.com/" + ReleaseConfig.REPO + "/releases";
   static final String API = "https://api.github.com/repos/" + ReleaseConfig.REPO + "/releases";
-  static final int BUILD = 17;
+  static final int BUILD = BuildConfig.VERSION_CODE;
   static final long INTERVAL = 900000L, DAY = 86400000L;
   static final ExecutorService io = Executors.newSingleThreadExecutor();
 
@@ -166,7 +166,7 @@ public final class Updates extends JobService {
 
   static void transfer(String url, OutputStream out, int limit) throws IOException {
     HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
-    h.setRequestProperty("User-Agent", "Lunera-Lite/1.0.0");
+    h.setRequestProperty("User-Agent", "Lunera-Lite/" + BuildConfig.VERSION_NAME);
     h.setConnectTimeout(12000);
     h.setReadTimeout(18000);
     try {

@@ -1,4 +1,4 @@
-PKG=org.grimmoir.luneralite
+PKG=$(sed -n 's/^liteId=//p' gradle.properties)
 python3 - <<'PY'
 import wave
 with wave.open('/tmp/Check.wav','wb') as f:
@@ -29,7 +29,7 @@ for attempt in {1..30}; do
 done
 grep -Eq 'title=Check.*is_music=1' <<<"$rows"
 adb logcat -c
-adb shell am start -W -n "$PKG/.Library"
+adb shell am start -W -n "$PKG/org.grimmoir.luneralite.Library"
 sleep 7
 shot(){
   echo "SNAP-$1"

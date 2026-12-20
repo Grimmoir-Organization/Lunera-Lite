@@ -94,7 +94,7 @@ pick_fixture
     tap Apply
     sleep 2
     adb shell am force-stop "$PKG"
-    adb shell am start -W -n "$PKG/.Library"
+    adb shell am start -W -n "$PKG/org.grimmoir.luneralite.Library"
     sleep 3
     tap Settings
     tap Appearance

@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-pkg=org.grimmoir.luneralite
+pkg=$(sed -n 's/^liteId=//p' gradle.properties)
 if [ -f app.apk ]; then cp app.apk /tmp/lite.apk;else
 bash build.sh
 keytool -genkeypair -keystore /tmp/test.p12 -alias test -storepass android -keyalg RSA -validity 2 -dname CN=Test
@@ -27,7 +27,7 @@ adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:
 sleep 3
 adb shell content query --uri content://media/external/audio/media --projection title:is_music
 adb logcat -c
-adb shell am start -W -n "$pkg/.Library"
+adb shell am start -W -n "$pkg/org.grimmoir.luneralite.Library"
 sleep 2
 tap(){
   sleep 0.4
@@ -123,7 +123,7 @@ tap "Play or pause"
 adb shell input keyevent 3
 sleep 3
 adb shell dumpsys media_session | grep -E 'PlaybackState.*state=3'
-adb shell am start -W -n "$pkg/.Library"
+adb shell am start -W -n "$pkg/org.grimmoir.luneralite.Library"
 adb shell input keyevent 127
 sleep 1
 tap "Open player"
@@ -140,7 +140,7 @@ adb shell input text Check
 tap "Next match"
 tap Cancel
 adb shell am force-stop "$pkg"
-adb shell am start -W -n "$pkg/.Library"
+adb shell am start -W -n "$pkg/org.grimmoir.luneralite.Library"
 sleep 2
 tap "Open player"
 tap "Repeat all"
@@ -176,7 +176,7 @@ tap Rotate
 tap Apply
 sleep 1
 adb shell am force-stop "$pkg"
-adb shell am start -W -n "$pkg/.Library"
+adb shell am start -W -n "$pkg/org.grimmoir.luneralite.Library"
 sleep 2
 tap Settings
 tap Appearance
