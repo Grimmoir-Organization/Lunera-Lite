@@ -1,3 +1,14 @@
+# Source reorganization verification
+
+[Android 6 test run](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50646086711) · [Build 17 baseline source](https://github.com/Grimmoir-Organization/Lunera-Lite/tree/5e2bc0f6acf98ca607aa2582a87d0d8cd0f940ab)
+
+- Android Studio build path via the Gradle wrapper on Linux with JDK 21. Both variants compiled. The debug activity launched on API 23.
+- The SDK-only build passed the APK checks. In the same CI job, the signed baseline measured 119,853 bytes and the restructured APK measured 128,045 bytes. These are test signatures. The original GitHub release is unchanged.
+- The continuity job built both source trees, signed them with one disposable key, saved a favourite on the baseline and used ADB to install the new build over it. The track remained in Favourites and playback entered the playing state. This tests local replacement without exercising the production signing key or publishing an update.
+- The compiled resource table, layouts and drawables matched the original compact build byte for byte. The compiled manifest used fully qualified component names. Normalized component names, SDK levels and permissions matched the baseline. DEX changed.
+- Compared with [earlier Build 17 captures](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50615612581), Settings, Software Update, What’s New, About and listening activity matched below the system status bar. The initial EQ image differed in a two-pixel-high strip near the preset row.
+- These emulator results do not establish physical Lenovo latency, battery consumption or sound quality.
+
 # Lunera Lite 1.0.0 build 17
 
 119,861 bytes. SHA-256 `dc7a9b835685312fda0a73cd73b3968c399c7cbd8bf0249299cc32c9330c8745`. V1 and V2 signatures verified with the build 16 certificate. APK screening, queue and lyric tests passed.

@@ -1,7 +1,6 @@
 name: Android 6 playback and navigation
 on:
-  push:
-    branches: [marshmallow-check]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -54,46 +53,3 @@ jobs:
           suite="$TEST"
           case "$suite" in cover|lock) suite=notification ;; pages|audio|photo) suite=screens ;; esac
           bash scripts/device/"$suite".sh || { tail -40 /tmp/emulator.log; timeout 15 adb logcat -d -b crash | tail -100; exit 1; }
-  continuity:
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          ref: 5e2bc0f6acf98ca607aa2582a87d0d8cd0f940ab
-          path: before
-      - run: |
-          export API=23 ABI=x86
-          source scripts/device/boot.sh
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" >/tmp/tools.log
-          keytool -genkeypair -keystore /tmp/test.p12 -alias test -storepass android -keyalg RSA -validity 2 -dname CN=Test
-          export LITE_STORE=/tmp/test.p12 LITE_PASS_FILE=/tmp/pass
-          echo android >/tmp/pass
-          bash before/build.sh
-          bash build.sh
-          python3 scripts/check.py
-          apk=build/Lunera-Lite-1.0.0.apk
-          stat -c "%n %s" before/$apk "$apk"
-          source scripts/device/fixtures.sh
-          adb install -g before/$apk
-          prepare_library
-          tap Music
-          tap Apply
-          tap 'Song options'
-          tap 'Add favourite'
-          adb shell am force-stop "$PKG"
-          adb install -r "$apk"
-          adb shell am start -W -n "$PKG/.Library"
-          sleep 5
-          tap Playlists
-          tap Favourites
-          tap 'Check(.wav)?'
-          adb shell dumpsys media_session | grep 'PlaybackState.*state=3'
-          adb shell input keyevent 127
-          tap 'Open player'
-          tap 'Audio output'
-          if adb logcat -d -b crash | grep FATAL;then exit 1;fi

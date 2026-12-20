@@ -24,5 +24,3 @@ Sleep timer opens a 5–120 minute slider in five-minute steps. OK applies edits
 ## Android 6 update compatibility
 
 Some older Android trust stores reject the GitHub release download host. If build 12 or 13 cannot download an update, install the latest signed APK over the existing app once. Keep app data by leaving the old installation in place.
-
-
