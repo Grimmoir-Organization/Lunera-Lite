@@ -15,6 +15,7 @@ shot devices
 tap 'Volume up'
 tap High
 tap 'Edit device'
+shot editor
 tap Music
 tap Done
 tap Done
