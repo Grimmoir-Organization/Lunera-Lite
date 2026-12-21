@@ -107,7 +107,7 @@ final class SettingsScreen {
     host.heading(titles, "Lunera Lite").setPadding(host.dp(12), 0, 0, 0);
     TextView version =
         host.label(
-            BuildConfig.VERSION_NAME + "   ·   Build " + Updates.BUILD + "   ·   Stable",
+            BuildConfig.VERSION_NAME + "   ·   Build " + Updates.BUILD + "   ·   Crimson",
             13,
             host.MUTED);
     version.setPadding(host.dp(12), host.dp(4), 0, 0);

@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [sort, destinations, queues, controls, pages, audio, photo, cover, device]
+        suite: [sort, destinations, queues, controls, pages, audio, photo, cover, stress]
     runs-on: ubuntu-latest
     timeout-minutes: 16
     steps:

@@ -46,13 +46,18 @@ final class ChoiceMenu {
     w.setWindowAnimations(0);
     w.setGravity(Gravity.TOP | Gravity.LEFT);
     body = a.box(false);
-    body.setBackground(a.shape(a.light ? 0xfffcfcfd : 0xff252429, 26));
+    android.graphics.drawable.GradientDrawable panel =
+        a.shape(a.light ? 0xffffffff : 0xff252429, 26);
+    panel.setStroke(1, a.light ? 0x21151018 : 0x29ffffff);
+    body.setBackground(panel);
     body.setClipToOutline(true);
     body.setPadding(a.dp(10), a.dp(8), a.dp(10), a.dp(8));
     FrameLayout frame = new FrameLayout(a);
     int margin = a.dp(10);
     frame.setPadding(margin, margin, margin, margin);
-    body.setElevation(a.dp(6));
+    frame.setClipToPadding(false);
+    frame.setClipChildren(false);
+    body.setElevation(a.dp(4));
     frame.addView(body, -1, -2);
     dialog.setContentView(frame);
   }
