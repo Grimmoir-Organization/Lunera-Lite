@@ -30,23 +30,28 @@ final class UpdateScreen {
     host.heading(b, "Listening Insights");
     host.note(
         b,
-        "Explore your week, tap a day for listening time and browse recent songs, folders and"
-            + " artists. All data stays on this device unless you share a summary.");
+        "See listening time for today, the past seven days or all time. Tap a day to see its total."
+            + " Browse recent songs, folders and artists, or share a listening summary.");
     b = p.block();
-    host.heading(b, "Crimson Lunera");
-    host.note(b, "A new crescent and music note mark Lite. Choose Crimson in Themes & colors.");
-    b = p.block();
-    host.heading(b, "Sort from your library");
+    host.heading(b, "Crimson design");
     host.note(
         b,
-        "Tap the sliders next to the song count. Choose Name, Artist, Date added or Play time. Tap"
-            + " Descending to reverse the order.");
+        "A new crescent logo, compact song rows and initials for missing artwork make the library"
+            + " easier to scan. Tap the page title to search.");
     b = p.block();
     host.heading(b, "Quick menus");
     host.note(
         b,
-        "Tap the library title to search. Song, playlist, queue and folder choices open in compact"
-            + " menus.");
+        "Open the sliders to sort by name, artist, date added or play time. Tap Descending to"
+            + " reverse the order. Song actions, playlists, queues and folder choices now open in"
+            + " floating menus.");
+    b = p.block();
+    host.heading(b, "Bug fixes");
+    host.note(
+        b,
+        "Date added now uses the Android media library’s added date instead of the track ID. Lite"
+            + " remembers the sort direction for each tab. Rounded menus have clearer edges in"
+            + " light mode.");
     if (installed) {
       p.dialog.setCancelable(false);
       p.host.getChildAt(0).setVisibility(View.GONE);
