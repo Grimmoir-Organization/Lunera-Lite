@@ -33,6 +33,9 @@ final class UpdateScreen {
         "Tap the device below the player to see the current song, connected outputs and volume."
             + " Open Audio options for sound and Bluetooth settings. On older phones Android"
             + " controls routing.");
+    b = p.block();
+    host.heading(b, "Smaller future updates");
+    host.note(b, "Lite can now download a smaller patch when one matches your build. If it fails, Lite downloads the full APK. Android still asks you to confirm installation.");
     if (installed) {
       p.dialog.setCancelable(false);
       p.host.getChildAt(0).setVisibility(View.GONE);

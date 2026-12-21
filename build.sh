@@ -28,7 +28,14 @@ JAVA
 javac -g:lines,source -encoding UTF-8 -source 8 -target 8 -bootclasspath "$sdk:$tools/core-lambda-stubs.jar" -d "$out/classes" $(find "$main/java" "$out/gen" -name '*.java')
 jar cf "$out/code.jar" -C "$out/classes" .
 "$tools/d8" --min-api 23 --lib "$sdk" --output "$out" "$out/code.jar"
-(cd "$out" && zip -q base.apk classes.dex)
+# Use raw DEFLATE level 6 so Lite can reproduce the signed DEX entry on Android.
+python3 - "$out" <<'PYZIP'
+import pathlib, sys, zipfile
+root = pathlib.Path(sys.argv[1])
+with zipfile.ZipFile(root / 'base.apk', 'a') as apk:
+    apk.writestr(zipfile.ZipInfo('classes.dex'), (root / 'classes.dex').read_bytes(),
+                 compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
+PYZIP
 mkdir -p build
 "$tools/zipalign" -f 4 "$out/base.apk" build/unsigned.apk
 if [ -n "${LITE_STORE:-}" ]; then

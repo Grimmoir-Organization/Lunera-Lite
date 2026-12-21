@@ -156,7 +156,8 @@ public final class Updates extends JobService {
 
   static class Release {
     int code;
-    String url, tag, digest;
+    String url, tag, digest, patchName, patchDigest, patchUrl;
+    int size, patchSize;
     boolean preview;
 
     String label() {
@@ -216,6 +217,22 @@ public final class Updates extends JobService {
         best.code = code;
         best.preview = preview;
         best.digest = a.optString("digest");
+        best.size = a.optInt("size");
+        String name = "Lunera-Lite-" + BUILD + "-" + code + ".ldp";
+        String patchUrl = RELEASES + "/download/" + tag + "/" + name;
+        for (int iPatch = 0; iPatch < assets.length(); iPatch++) {
+          JSONObject patch = assets.getJSONObject(iPatch);
+          int length = patch.optInt("size");
+          if (best.size <= ApkPatch.LIMIT && length > 0 && length < best.size
+              && patchUrl.equals(patch.optString("browser_download_url"))
+              && patch.optString("digest").matches("sha256:[0-9a-f]{64}")) {
+            best.patchName = name;
+            best.patchSize = length;
+            best.patchDigest = patch.getString("digest");
+            best.patchUrl = patchUrl;
+            break;
+          }
+        }
       }
     }
     return best;
@@ -330,6 +347,37 @@ public final class Updates extends JobService {
         });
   }
 
+  private static byte[] mirror(String name) throws Exception {
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    transfer(API.substring(0, API.lastIndexOf('/')) + "/contents/" + name + "?ref=lite-updates",
+        bytes, 1550000);
+    JSONObject asset = new JSONObject(bytes.toString("UTF-8"));
+    if (!"base64".equals(asset.getString("encoding"))) throw new IOException();
+    return android.util.Base64.decode(asset.getString("content"), android.util.Base64.DEFAULT);
+  }
+
+  private static boolean tryPatch(Library a, Release r, File tmp) {
+    if (r.patchUrl == null) return false;
+    try {
+      byte[] patch;
+      if (Build.VERSION.SDK_INT < 26) {
+        patch = mirror(r.patchName);
+      } else {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream(r.patchSize);
+        transfer(r.patchUrl, bytes, r.patchSize);
+        patch = bytes.toByteArray();
+      }
+      if (patch.length != r.patchSize || !ApkPatch.digest(patch).equals(r.patchDigest))
+        throw new IOException("Patch digest");
+      ApkPatch.apply(new File(a.getApplicationInfo().sourceDir), patch, BUILD, r.code,
+          tmp, r.size, r.digest);
+      return true;
+    } catch (Exception failed) {
+      tmp.delete();
+      return false;
+    }
+  }
+
   static void fetchApk(Release r, File file, java.security.MessageDigest md) throws Exception {
     // Older trust stores can reach the API but reject the release CDN.
     // Use the identical signed bytes over verified HTTPS in that case.
@@ -343,15 +391,7 @@ public final class Updates extends JobService {
       }
     }
     try {
-      ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-      transfer(
-          API.substring(0, API.lastIndexOf('/')) + "/contents/" + r.code + ".apk?ref=lite-updates",
-          bytes,
-          1550000);
-      JSONObject asset = new JSONObject(bytes.toString("UTF-8"));
-      if (!"base64".equals(asset.getString("encoding"))) throw new IOException();
-      byte[] apk =
-          android.util.Base64.decode(asset.getString("content"), android.util.Base64.DEFAULT);
+      byte[] apk = mirror(r.code + ".apk");
       try (FileOutputStream out = new FileOutputStream(file)) {
         out.write(apk);
       }
@@ -383,19 +423,20 @@ public final class Updates extends JobService {
               Uri.parse("package:" + a.getPackageName())));
       return;
     }
-    msg.setText("Downloading update…");
+    msg.setText(r.patchUrl == null ? "Downloading update…" : "Applying smaller update…");
     io.execute(
         () -> {
           String problem = "Download failed. Check your connection or use GitHub releases.";
           File tmp = new File(a.getCacheDir(), "upgrade.apk");
           try {
-            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
-            fetchApk(r, tmp, md);
-            problem = "The download doesn’t match the published checksum. Retry later.";
-            StringBuilder hash = new StringBuilder("sha256:");
-            for (byte b : md.digest())
-              hash.append(String.format(java.util.Locale.US, "%02x", b & 255));
-            if (!hash.toString().equals(r.digest)) throw new IOException();
+            if (!tryPatch(a, r, tmp)) {
+              if (r.patchUrl != null)
+                a.runOnUiThread(() -> msg.setText("Downloading full update…"));
+              java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+              fetchApk(r, tmp, md);
+              problem = "The download doesn’t match the published checksum. Retry later.";
+              if (!ApkPatch.hex(md.digest()).equals(r.digest)) throw new IOException();
+            }
             problem = "Package, version or signature mismatch. Your app is unchanged.";
             PackageManager pm = a.getPackageManager();
             PackageInfo mine = pm.getPackageInfo(a.getPackageName(), PackageManager.GET_SIGNATURES);
