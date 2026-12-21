@@ -1,5 +1,11 @@
 # Stable release verification
 
+## 1.1.0 · Build 22
+
+The signed APK is 136,317 bytes and retains the Build 18 certificate, package ID and Android 6 minimum. Its SHA-256 is `d2eaa338ede41782fa200c9359d18bd4fe1a9dd6222a0e817c4680de2f20da38`.
+
+[All 13 verification jobs](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50731138919) passed. The upgrade test installed over 1.0.0 Build 18, acknowledged the new release notes and played the existing library track after restart. Other checks covered both themes, audio, menu selection, queues, covers, photo editing, stress and Gradle builds on the Android 6 emulator.
+
 ## 1.0.0 · Build 18
 
 | Property | Value |

@@ -69,9 +69,9 @@ public final class Updates extends JobService {
           new Intent(c, Library.class).setAction(installed ? "lite.NOTES" : "lite.UPDATE");
       nm.notify(
           812,
-          b.setSmallIcon(R.drawable.moon)
+          b.setSmallIcon(R.drawable.ic_status)
               .setContentTitle(title)
-              .setColor(0xffec325b)
+              .setColor(0xffc8103d)
               .setContentText(text)
               .setOnlyAlertOnce(true)
               .setAutoCancel(true)

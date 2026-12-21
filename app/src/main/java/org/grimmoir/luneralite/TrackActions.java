@@ -47,28 +47,31 @@ final class TrackActions {
     d.show();
   }
 
+  int lastY;
+
   void action(LinearLayout b, Dialog d, String name, int glyph, Runnable click) {
-    TextView v =
-        host.button(
-            name,
-            14,
-            () -> {
-              d.dismiss();
-              click.run();
-            });
+    TextView v = host.button(name, 15, () -> {});
+    v.setOnClickListener(
+        view -> {
+          int[] xy = new int[2];
+          view.getLocationOnScreen(xy);
+          lastY = xy[1];
+          d.dismiss();
+          click.run();
+        });
     v.setGravity(Gravity.CENTER_VERTICAL);
-    v.setMinHeight(host.dp(48));
+    v.setMinHeight(host.dp(44));
     boolean danger = name.startsWith("Delete");
     int tint = danger ? 0xffeb4052 : host.FG;
     v.setSingleLine(false);
     v.setTextColor(tint);
-    v.setCompoundDrawables(new Glyph(glyph, tint, host.dp(20)), null, null, null);
+    v.setCompoundDrawables(null, null, new Glyph(glyph, tint, host.dp(19)), null);
     v.setCompoundDrawablePadding(host.dp(10));
-    if (b.getChildCount() > 0) {
+    if (danger || glyph == Glyph.STOP) {
       View divider = new View(host);
       divider.setBackgroundColor(host.SOFT);
       LinearLayout.LayoutParams rule = new LinearLayout.LayoutParams(-1, 1);
-      rule.leftMargin = host.dp(38);
+      rule.leftMargin = rule.rightMargin = host.dp(6);
       b.addView(divider, rule);
     }
     b.addView(v);
@@ -76,30 +79,9 @@ final class TrackActions {
 
   void playerMenu(View anchor, Track track) {
     if (track == null) return;
-    Dialog d = new Dialog(host, android.R.style.Theme_Material_NoActionBar);
-    host.dialogs.add(d);
     LinearLayout b = host.box(false);
-    b.setBackground(host.shape(host.CARD, 20));
-    b.setPadding(host.dp(7), host.dp(6), host.dp(7), host.dp(6));
-    ScrollView scroll = new ScrollView(host);
-    scroll.addView(b);
-    d.setContentView(scroll);
-    Window w = d.getWindow();
-    w.setBackgroundDrawable(new ColorDrawable(0));
-    w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-    w.setDimAmount(.24f);
-    w.setWindowAnimations(0);
-    w.setGravity(Gravity.TOP | Gravity.END);
-    WindowManager.LayoutParams lp = w.getAttributes();
-    lp.x = host.dp(15);
-    int[] pos = new int[2];
-    anchor.getLocationOnScreen(pos);
-    lp.y = Math.max(host.dp(52), pos[1] - host.dp(255));
-    w.setAttributes(lp);
-    w.setLayout(
-        Math.min(host.dp(232), host.getResources().getDisplayMetrics().widthPixels - host.dp(32)),
-        -2);
-    d.setCanceledOnTouchOutside(true);
+    ChoiceMenu menu = new ChoiceMenu(host, "Player options", 246);
+    Dialog d = menu.actions(b);
     action(b, d, "Play speed & pitch", Glyph.SORT, host.playerScreen::tempo);
     action(b, d, "Playback controls", Glyph.SORT, host.settingsScreen::controls);
     action(b, d, "Song transitions", Glyph.SHUFFLE, host.settingsScreen::transitions);
@@ -116,19 +98,23 @@ final class TrackActions {
     action(b, d, "Edit tags", Glyph.EDIT, () -> editTags(track));
     action(b, d, "Move to a folder", Glyph.FOLDER, () -> move(track));
     action(b, d, "Delete song", Glyph.TRASH, () -> delete(track));
-    d.show();
+    menu.openAt(anchor);
   }
 
-  void options(Track t) {
+  void options(View anchor, Track t) {
     if (t == null) return;
     LinearLayout b = host.box(false);
-    Dialog d = host.sheet(t.title, b);
+    ChoiceMenu menu = new ChoiceMenu(host, t.title, 274);
+    Dialog d = menu.actions(b);
     LinearLayout h = host.box(true);
     ImageView art = new ImageView(host);
     host.round(art, 9);
     host.imageLoader.thumb(art, t);
     h.addView(art, host.dp(40), host.dp(40));
-    host.fill(h, host.label(t.artist, 14, host.MUTED));
+    LinearLayout info = host.box(false);
+    info.addView(host.label(t.title, 15, host.FG));
+    info.addView(host.label(t.artist, 12, host.MUTED));
+    host.fill(h, info);
     String key = Songs.key(t);
     Set<String> fav = new HashSet<>(host.prefs.getStringSet("fav", Collections.emptySet()));
     boolean liked = fav.contains(key);
@@ -174,7 +160,7 @@ final class TrackActions {
           Glyph.LIST,
           () -> host.collectionScreen.editList(host.playlist, key, false));
     action(b, d, "Delete permanently", Glyph.TRASH, () -> delete(t));
-    d.show();
+    menu.openAt(anchor);
   }
 
   void enqueue(Track t, boolean next) {
@@ -201,21 +187,22 @@ final class TrackActions {
       host.toast("Use a song’s three dots to save a queue");
       return;
     }
-    host.choose(
-        t == null ? "Saved queues" : "Add to a queue",
-        names.toArray(new String[0]),
-        i -> {
-          if (t == null) {
-            List<Track> tracks = new ArrayList<>();
-            for (String id : host.prefs.getString("queue:" + names.get(i), "").split(","))
-              if (host.lookup.containsKey(id)) tracks.add(host.lookup.get(id));
-            if (!tracks.isEmpty() && host.audio != null) host.audio.select(tracks, 0);
-            else host.toast("No available tracks");
-            return;
-          }
-          if (i == 0) host.input("Queue name", name -> appendQueue(name, t));
-          else appendQueue(names.get(i), t);
-        });
+    new ChoiceMenu(host, t == null ? "Saved queues" : "Add to a queue", 238)
+        .destinations(
+            t == null ? ChoiceMenu.Kind.SAVED : ChoiceMenu.Kind.QUEUE,
+            names.toArray(new String[0]),
+            i -> {
+              if (t == null) {
+                List<Track> tracks = new ArrayList<>();
+                for (String id : host.prefs.getString("queue:" + names.get(i), "").split(","))
+                  if (host.lookup.containsKey(id)) tracks.add(host.lookup.get(id));
+                if (!tracks.isEmpty() && host.audio != null) host.audio.select(tracks, 0);
+                else host.toast("No available tracks");
+                return;
+              }
+              if (i == 0) host.input("Queue name", name -> appendQueue(name, t));
+              else appendQueue(names.get(i), t);
+            });
   }
 
   void appendQueue(String name, Track t) {
@@ -384,60 +371,64 @@ final class TrackActions {
       return;
     }
     String[] destinations = folders.toArray(new String[0]);
-    host.choose(
-        "Move to a folder",
-        destinations,
-        i -> {
-          String dest = destinations[i];
-          host.confirm(
-              "Move to a folder",
-              "Move “" + t.fileName + "” to " + dest + "?",
-              "Move",
-              () ->
-                  writable(
-                      () ->
-                          host.worker.execute(
-                              () -> {
-                                try {
-                                  if (!matchesFile(t)) throw new java.io.IOException();
-                                  ContentValues values = new ContentValues();
-                                  if (Build.VERSION.SDK_INT >= 29) {
-                                    values.put("relative_path", dest);
-                                    if (host.getContentResolver()
-                                            .update(t.uri(), values, null, null)
-                                        != 1) throw new java.io.IOException();
-                                  } else {
-                                    File from = new File(t.folder, t.fileName),
-                                        to = new File(dest, t.fileName);
-                                    if (!from.isFile()
-                                        || !new File(dest).isDirectory()
-                                        || to.exists()
-                                        || !from.renameTo(to)) throw new java.io.IOException();
+    new ChoiceMenu(host, "Move to a folder", 252)
+        .destinations(
+            ChoiceMenu.Kind.FOLDER,
+            destinations,
+            i -> {
+              String dest = destinations[i];
+              host.confirm(
+                  "Move to a folder",
+                  "Move “" + t.fileName + "” to " + dest + "?",
+                  "Move",
+                  () ->
+                      writable(
+                          () ->
+                              host.worker.execute(
+                                  () -> {
                                     try {
-                                      values.put("_data", to.getAbsolutePath());
-                                      if (host.getContentResolver()
-                                              .update(t.uri(), values, null, null)
-                                          != 1) throw new java.io.IOException();
+                                      if (!matchesFile(t)) throw new java.io.IOException();
+                                      ContentValues values = new ContentValues();
+                                      if (Build.VERSION.SDK_INT >= 29) {
+                                        values.put("relative_path", dest);
+                                        if (host.getContentResolver()
+                                                .update(t.uri(), values, null, null)
+                                            != 1) throw new java.io.IOException();
+                                      } else {
+                                        File from = new File(t.folder, t.fileName),
+                                            to = new File(dest, t.fileName);
+                                        if (!from.isFile()
+                                            || !new File(dest).isDirectory()
+                                            || to.exists()
+                                            || !from.renameTo(to)) throw new java.io.IOException();
+                                        try {
+                                          values.put("_data", to.getAbsolutePath());
+                                          if (host.getContentResolver()
+                                                  .update(t.uri(), values, null, null)
+                                              != 1) throw new java.io.IOException();
+                                        } catch (Exception e) {
+                                          if (!to.renameTo(from))
+                                            android.media.MediaScannerConnection.scanFile(
+                                                host,
+                                                new String[] {to.getAbsolutePath()},
+                                                null,
+                                                null);
+                                          throw e;
+                                        }
+                                      }
+                                      host.runOnUiThread(
+                                          () -> {
+                                            if (!host.isDestroyed()) host.scan();
+                                            host.toast("Moved to " + host.shortPath(dest));
+                                          });
                                     } catch (Exception e) {
-                                      if (!to.renameTo(from))
-                                        android.media.MediaScannerConnection.scanFile(
-                                            host, new String[] {to.getAbsolutePath()}, null, null);
-                                      throw e;
+                                      host.runOnUiThread(
+                                          () ->
+                                              host.toast(
+                                                  "Could not move. Check folder access and file"
+                                                      + " name."));
                                     }
-                                  }
-                                  host.runOnUiThread(
-                                      () -> {
-                                        if (!host.isDestroyed()) host.scan();
-                                        host.toast("Moved to " + host.shortPath(dest));
-                                      });
-                                } catch (Exception e) {
-                                  host.runOnUiThread(
-                                      () ->
-                                          host.toast(
-                                              "Could not move. Check folder access and file"
-                                                  + " name."));
-                                }
-                              })));
-        });
+                                  })));
+            });
   }
 }

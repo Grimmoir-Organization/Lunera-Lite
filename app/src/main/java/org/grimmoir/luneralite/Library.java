@@ -51,6 +51,7 @@ public final class Library extends Activity {
   TextView title, mini, toggle, status, fullTitle, elapsed;
   TextView[] tabs = new TextView[5];
   ListView list;
+  View rail;
   SeekBar bar;
   Dialog full;
   ImageView fullButton, cover;
@@ -111,6 +112,7 @@ public final class Library extends Activity {
   TextView circle(String name, int kind, Runnable action) {
     TextView v = tool(name, kind, action);
     glass(v, 30);
+    v.setElevation(dp(2));
     return v;
   }
 
@@ -204,51 +206,6 @@ public final class Library extends Activity {
     v.setCompoundDrawables(
         new Glyph(type, PINK, dp(21)), null, new Glyph(Glyph.RIGHT, MUTED, dp(15)), null);
     return v;
-  }
-
-  void choose(String name, String[] values, Pick pick) {
-    LinearLayout items = box(false);
-    Dialog d = sheet(name, items);
-    ListView choices = new ListView(this);
-    choices.setDivider(new ColorDrawable(SOFT));
-    choices.setDividerHeight(1);
-    choices.setAdapter(
-        new BaseAdapter() {
-          public int getCount() {
-            return values.length;
-          }
-
-          public String getItem(int i) {
-            return values[i];
-          }
-
-          public long getItemId(int i) {
-            return i;
-          }
-
-          public View getView(int i, View old, ViewGroup parent) {
-            TextView v = old == null ? label("", 16, FG) : (TextView) old;
-            v.setText(values[i]);
-            v.setMinHeight(dp(52));
-            int icon = name.equals("Play queue") ? Glyph.SONG : Glyph.RIGHT;
-            if (values[i].toLowerCase(Locale.ROOT).contains("favourite")) icon = Glyph.FAV;
-            v.setCompoundDrawables(new Glyph(icon, PINK, dp(18)), null, null, null);
-            v.setCompoundDrawablePadding(dp(12));
-            return v;
-          }
-        });
-    choices.setOnItemClickListener(
-        (p, v, i, id) -> {
-          d.dismiss();
-          pick.accept(i);
-        });
-    items.addView(
-        choices,
-        -1,
-        Math.min(
-            dp(53) * Math.min(10, values.length),
-            getResources().getDisplayMetrics().heightPixels / 2));
-    d.show();
   }
 
   void input(String name, TextInput result) {
@@ -386,19 +343,26 @@ public final class Library extends Activity {
     super.onCreate(state);
     prefs = getSharedPreferences("library", 0);
     setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
-    String theme = prefs.getString("theme", prefs.getBoolean("light", false) ? "Light" : "Dark");
+    String theme =
+        prefs.getString(
+            "theme",
+            prefs.contains("light")
+                ? (prefs.getBoolean("light", false) ? "Light" : "Dark")
+                : "Light");
     light =
         "Light".equals(theme)
             || ("System".equals(theme) && (getResources().getConfiguration().uiMode & 48) != 32);
-    INK = light ? 0xfff3f4f8 : 0xff101117;
-    FG = light ? 0xff131217 : 0xfffaf9ff;
+    INK = light ? 0xfffafafa : 0xff100e12;
+    FG = light ? 0xff101013 : 0xfffaf9ff;
     MUTED = light ? 0xff595965 : 0xffb5b7c5;
     GLASS = light ? 0xdafaf9fc : 0xd52a2734;
     SOFT = light ? 0x1f121217 : 0x25ffffff;
-    CARD = light ? 0xffffffff : 0xff20222c;
-    PINK = light ? 0xffc61e4d : 0xffff6785;
+    CARD = light ? 0xffffffff : 0xff222127;
+    PINK = light ? 0xffbf123a : 0xffff526c;
     GLASS = CARD;
-    PINK = prefs.getInt("accent", PINK);
+    int chosenAccent = prefs.getInt("accent", 0);
+    if (chosenAccent != 0 && chosenAccent != 0xffe63360 && chosenAccent != 0xffbf123a)
+      PINK = chosenAccent;
     frame = new Backdrop.Crop(null, null);
     FrameLayout host = new FrameLayout(this);
     host.setFitsSystemWindows(true);
@@ -422,17 +386,13 @@ public final class Library extends Activity {
     title.setMinHeight(dp(52));
     fill(top, title);
     title.setOnClickListener(v -> librarySearch.find());
-    top.addView(tool("Find", Glyph.FIND, librarySearch::find));
+    title.setContentDescription("Find");
     top.addView(circle("Settings", Glyph.GEAR, settingsScreen::menu));
     root.addView(top);
     LinearLayout summary = box(true);
-    count = label("", 13, PINK);
-    count.setTypeface(Typeface.DEFAULT_BOLD);
+    count = label("", 14, FG);
     fill(summary, count);
-    sort = button("Sort by", 14, this::order);
-    sort.setTextColor(FG);
-    sort.setCompoundDrawablePadding(dp(8));
-    sort.setCompoundDrawables(null, null, new Glyph(Glyph.SORT, FG, dp(21)), null);
+    sort = tool("Sort by", Glyph.SORT, this::order);
     findInCollection = tool("Find in collection", Glyph.FIND, librarySearch::find);
     findInCollection.setVisibility(View.GONE);
     summary.addView(findInCollection);
@@ -480,7 +440,8 @@ public final class Library extends Activity {
         });
     list.setOnItemLongClickListener(
         (p, v, i, id) -> {
-          if (!groupsOpen() && i >= 0 && i < visible.size()) trackActions.options(visible.get(i));
+          if (!groupsOpen() && i >= 0 && i < visible.size())
+            trackActions.options(v, visible.get(i));
           return true;
         });
     FrameLayout stage = new FrameLayout(this);
@@ -488,7 +449,9 @@ public final class Library extends Activity {
     fill(root, stage);
     list.setOverScrollMode(View.OVER_SCROLL_NEVER);
     list.setCacheColorHint(0);
-    list.setVerticalScrollBarEnabled(true);
+    list.setVerticalScrollBarEnabled(false);
+    rail = new org.grimmoir.luneralite.ui.components.ScrollRail(list, MUTED);
+    stage.addView(rail, new FrameLayout.LayoutParams(dp(16), -1, Gravity.END));
     list.setClipToPadding(false);
     list.setPadding(0, 0, 0, dp(114));
     floats = box(false);
@@ -535,7 +498,7 @@ public final class Library extends Activity {
     root.addView(player);
     gap(root, 8);
     LinearLayout nav = box(true);
-    glass(nav, 38);
+    nav.setBackground(shape(light ? 0xffecebed : CARD, 38));
     nav.setPadding(dp(4), dp(4), dp(4), dp(4));
     for (int k : new int[] {0, 4, 1, 3}) {
       tabs[k] = button(k == 0 ? "All songs" : TABS[k], 11, () -> switchTab(k));
@@ -745,6 +708,7 @@ public final class Library extends Activity {
                 ? (tab == 1 ? " folders" : " playlists")
                 : (rows.getCount() == 1 ? " song" : " songs")));
     sort.setVisibility(groupsOpen() ? View.GONE : View.VISIBLE);
+    rail.setVisibility(visible.size() >= 12 ? View.VISIBLE : View.GONE);
     floats.setVisibility(groupsOpen() || visible.isEmpty() ? View.GONE : View.VISIBLE);
     int[] icons = {Glyph.SONG, Glyph.FOLDER, Glyph.FAV, Glyph.CLOCK, Glyph.LIST};
     for (int i = 0; i < 5; i++) {
@@ -752,7 +716,8 @@ public final class Library extends Activity {
       boolean active = tab == i || tab == 2 && i == 4;
       tabs[i].setTextColor(active ? PINK : FG);
       tabs[i].setSelected(active);
-      tabs[i].setBackground(shape(active ? SOFT : 0, 32));
+      tabs[i].setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+      tabs[i].setBackground(shape(active ? (light ? 0xffffffff : SOFT) : 0, 32));
       tabs[i].setCompoundDrawables(
           null, new Glyph(icons[i], active ? PINK : FG, dp(23)), null, null);
     }
@@ -826,28 +791,42 @@ public final class Library extends Activity {
     audio.select(visible, audio.random.nextInt(visible.size()));
   }
 
+  int sortIndex() {
+    return prefs.getInt("sort" + tab, tab == 0 || tab == 1 ? 0 : -1);
+  }
+
+  boolean descending() {
+    return prefs.getBoolean("descending" + tab, sortIndex() == 3);
+  }
+
+  void applySort(int which, boolean descending) {
+    prefs.edit().putInt("sort" + tab, which).putBoolean("descending" + tab, descending).apply();
+    refresh();
+    list.setSelection(0);
+  }
+
   void order() {
-    choose(
-        "Sort by",
-        new String[] {"Title", "Artist", "Duration", "Recently added"},
-        i -> {
-          prefs.edit().putInt("sort" + tab, i).apply();
-          refresh();
-          list.setSelection(0);
-        });
+    new ChoiceMenu(this, "Sort by", 208).sort();
   }
 
   void arrange() {
     if (groupsOpen()) return;
-    int which = prefs.getInt("sort" + tab, tab == 0 || tab == 1 ? 0 : -1);
-    if (which < 0) return;
+    int which = sortIndex();
+    boolean reverse = descending();
+    if (which < 0) {
+      if (reverse) Collections.reverse(visible);
+      return;
+    }
     Collections.sort(
         visible,
         (a, b) -> {
-          if (which == 1) return a.artist.compareToIgnoreCase(b.artist);
-          if (which == 2) return Integer.compare(a.duration, b.duration);
-          if (which == 3) return Long.compare(b.id, a.id);
-          return a.title.compareToIgnoreCase(b.title);
+          int result;
+          if (which == 1) result = a.artist.compareToIgnoreCase(b.artist);
+          else if (which == 2) result = Integer.compare(a.duration, b.duration);
+          else if (which == 3) result = Long.compare(a.dateAdded, b.dateAdded);
+          else result = a.title.compareToIgnoreCase(b.title);
+          if (result == 0 && which == 3) result = Long.compare(a.id, b.id);
+          return reverse ? -result : result;
         });
   }
 
@@ -1146,16 +1125,17 @@ public final class Library extends Activity {
       LinearLayout row = (LinearLayout) old;
       if (row == null) {
         row = box(true);
-        row.setMinimumHeight(dp(60));
-        row.setPadding(dp(6), dp(6), 0, dp(6));
+        row.setMinimumHeight(dp(52));
+        row.setPadding(dp(8), dp(4), dp(5), dp(4));
         ImageView tile = new ImageView(Library.this);
-        round(tile, 10);
-        row.addView(tile, dp(44), dp(44));
+        round(tile, 5);
+        row.addView(tile, dp(42), dp(42));
         LinearLayout lines = box(false);
         TextView name = label("", 16, FG);
         name.setTypeface(Typeface.create("sans-serif-medium", 0));
+        name.setTextSize(15);
         lines.addView(name);
-        lines.addView(label("", 13, MUTED));
+        lines.addView(label("", 12, MUTED));
         fill(row, lines);
         TextView more = tool("Song options", Glyph.MORE, () -> {});
         more.setFocusable(false);
@@ -1167,7 +1147,7 @@ public final class Library extends Activity {
       TextView more = (TextView) row.getChildAt(2);
       TextView number = (TextView) row.getChildAt(3);
       LinearLayout lines = (LinearLayout) row.getChildAt(1);
-      lines.setPadding(dp(4), 0, 0, 0);
+      lines.setPadding(0, 0, 0, 0);
       TextView name = (TextView) lines.getChildAt(0), sub = (TextView) lines.getChildAt(1);
       boolean group = groupsOpen();
       Track t = group ? null : visible.get(i);
@@ -1188,7 +1168,7 @@ public final class Library extends Activity {
       number.setVisibility(group && tab == 1 ? View.VISIBLE : View.GONE);
       more.setOnClickListener(
           v -> {
-            if (t != null) trackActions.options(t);
+            if (t != null) trackActions.options(v, t);
           });
       tile.setForeground(null);
       tile.setPadding(0, 0, 0, 0);

@@ -117,7 +117,8 @@ final class CollectionScreen {
 
   void editBanner(String key) {
     LinearLayout body = host.box(false), colors = host.box(true);
-    Dialog d = host.sheet("Edit banner", body);
+    ChoiceMenu menu = new ChoiceMenu(host, "Edit banner", 260);
+    Dialog d = menu.actions(body);
     body.addView(colors);
     String[] names = {"Berry", "Indigo", "Teal", "Plum", "Copper"};
     for (int i = 0; i < host.palette.length; i++) {
@@ -152,7 +153,7 @@ final class CollectionScreen {
         });
     host.trackActions.action(
         body, d, "Restore automatic banner", Glyph.UPDATE, () -> setBanner(key, -1));
-    d.show();
+    menu.openNearTop();
   }
 
   void setBanner(String key, int choice) {
@@ -203,31 +204,32 @@ final class CollectionScreen {
       if (id.startsWith("list:")) names.add(id.substring(5));
     Collections.sort(names);
     names.add(0, "Create playlist");
-    host.choose(
-        "Playlists",
-        names.toArray(new String[0]),
-        i -> {
-          if (i == 0)
-            host.input(
-                "Playlist name",
-                name -> {
-                  if (key != null) editList(name, key, true);
-                  else {
-                    if (!host.prefs.contains("list:" + name))
-                      host.prefs.edit().putString("list:" + name, "").apply();
-                    host.tab = 4;
-                    host.folder = null;
-                    host.playlist = name;
-                    host.refresh();
-                  }
-                });
-          else if (key != null) editList(names.get(i), key, true);
-          else {
-            host.tab = 4;
-            host.folder = null;
-            host.playlist = names.get(i);
-            host.refresh();
-          }
-        });
+    new ChoiceMenu(host, "Playlists", 238)
+        .destinations(
+            ChoiceMenu.Kind.PLAYLIST,
+            names.toArray(new String[0]),
+            i -> {
+              if (i == 0)
+                host.input(
+                    "Playlist name",
+                    name -> {
+                      if (key != null) editList(name, key, true);
+                      else {
+                        if (!host.prefs.contains("list:" + name))
+                          host.prefs.edit().putString("list:" + name, "").apply();
+                        host.tab = 4;
+                        host.folder = null;
+                        host.playlist = name;
+                        host.refresh();
+                      }
+                    });
+              else if (key != null) editList(names.get(i), key, true);
+              else {
+                host.tab = 4;
+                host.folder = null;
+                host.playlist = names.get(i);
+                host.refresh();
+              }
+            });
   }
 }

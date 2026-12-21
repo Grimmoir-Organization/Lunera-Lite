@@ -3,7 +3,7 @@
 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingLeft="14dp" android:paddingRight="4dp">
 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
 <ImageView android:layout_width="15dp" android:layout_height="15dp" android:src="@drawable/moon" android:layout_marginRight="6dp"/>
-<TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textColor="#FF91A9" android:textSize="11sp" android:textStyle="bold" android:singleLine="true" android:id="@+id/brand"/>
+<TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textColor="#FF687F" android:textSize="11sp" android:textStyle="bold" android:singleLine="true" android:id="@+id/brand"/>
 <ImageView android:layout_width="36dp" android:layout_height="28dp" android:padding="5dp" android:src="@drawable/card_stop" android:contentDescription="Stop playback" android:id="@+id/stop"/>
 </LinearLayout>
 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="16sp" android:textColor="#FFFFFF" android:textStyle="bold" android:singleLine="true" android:ellipsize="end" android:includeFontPadding="false" android:layout_marginTop="2dp" android:id="@+id/song"/>

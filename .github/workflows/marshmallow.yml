@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [device, stress, permissions, controls, notification, cover, lock, pages, audio, photo]
+        suite: [insights, night, sort, destinations, queues, device, stress, permissions, controls, notification, cover, lock, pages, audio, photo]
     runs-on: ubuntu-latest
     timeout-minutes: 16
     steps:
@@ -55,5 +55,5 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:android --out app.apk build/unsigned.apk
           export TEST="${{ matrix.suite }}"
           suite="$TEST"
-          case "$suite" in cover|lock) suite=notification ;; pages|audio|photo) suite=screens ;; esac
+          case "$suite" in sort|destinations|queues) suite=choices ;; cover|lock) suite=notification ;; pages|audio|photo|insights|night) suite=screens ;; esac
           bash scripts/device/"$suite".sh || { tail -40 /tmp/emulator.log; timeout 15 adb logcat -d -b crash | tail -100; exit 1; }

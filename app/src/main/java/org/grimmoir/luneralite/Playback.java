@@ -555,9 +555,9 @@ public final class Playback extends Service {
     if (Build.VERSION.SDK_INT >= 26) b = Channels.builder(this, nm);
     else b = new Notification.Builder(this);
     Notification n =
-        b.setSmallIcon(R.drawable.moon)
+        b.setSmallIcon(R.drawable.ic_status)
             .setLargeIcon(cover)
-            .setColor(0xffe83361)
+            .setColor(0xffc8103d)
             .setCategory(Notification.CATEGORY_TRANSPORT)
             .setContentTitle(t.title)
             .setContentText(t.artist)

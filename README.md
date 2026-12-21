@@ -1,24 +1,24 @@
 # Lunera Lite
 
-**1.0.0 Stable** · Build 18 · Android 6.0+ · 128 KB
+**1.1.0 Stable** · Build 22 · Android 6.0+ · 136 KB
 
 Lunera Lite plays music stored on your phone. It opens directly to your library and uses native Android controls for playback. Songs, playlists and listening history stay on your device. The app connects to GitHub for software updates.
 
-[Download the signed APK](https://github.com/Grimmoir-Organization/Lunera-Lite/releases/latest/download/Lunera-Lite-1.0.0.apk) · [Release notes](CHANGELOG.md) · [Checksums](https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.0.0-build.18/SHA256SUMS.txt)
+[Download the signed APK](https://github.com/Grimmoir-Organization/Lunera-Lite/releases/latest/download/Lunera-Lite-1.1.0.apk) · [Release notes](CHANGELOG.md) · [Checksums](https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.1.0-build.22/SHA256SUMS.txt)
 
 ## Start listening
 
-1. Install the APK and allow access to local audio. If you already use Build 17, open **Settings → Software Update → Check for updates** and install over your current copy. Keep the app installed to preserve your data.
+1. Install the APK and allow access to local audio. If you already use Lite, open **Settings → Software Update → Check for updates** and install over your current copy. Keep the app installed to preserve your data.
 2. Select the folders you want and tap **Apply**. Use **Folders in All Songs** to choose which folders appear in the combined list.
 3. Tap a track, then open the mini player. Use **Focus** to return to the playing track in your library.
 
 | Feature | What you can do |
 | --- | --- |
-| Library | Search songs, browse folders, manage playlists, mark favourites and revisit history |
+| Library | Tap the library title to search, sort by date added, browse folders, manage playlists, mark favourites and revisit history |
 | Now playing | Manage the queue, read available lyrics, set a sleep timer and use notification or lock-screen controls |
 | Sound | Change volume, adjust speed and pitch, select an EQ preset or reset all bands |
 | Personalization | Choose a theme, edit background images and customize collection banners |
-| Listening activity | Explore seven days of listening, view daily totals and check your busiest day |
+| Listening Insights | Compare daily listening, check lifetime totals and explore recent songs, artists and folders |
 
 Audio effects and output routing depend on the device. See the [user guide](docs/USAGE.md) for details.
 

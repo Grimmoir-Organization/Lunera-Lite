@@ -48,7 +48,10 @@ public class Glyph extends Drawable {
       ROTATE = 40,
       FLIP = 41,
       PHONE = 42,
-      HEADSET = 43;
+      HEADSET = 43,
+      ARROW_UP = 44,
+      ARROW_DOWN = 45,
+      PLUS = 46;
   final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
   final int kind, intrinsic;
 
@@ -83,6 +86,18 @@ public class Glyph extends Drawable {
     Path path = new Path();
     p.setStyle(Paint.Style.STROKE);
     switch (kind) {
+      case ARROW_UP:
+      case ARROW_DOWN:
+        if (kind == ARROW_UP) c.rotate(180, 12, 12);
+        p.setStrokeWidth(1.55f);
+        line(c, 12, 3, 12, 21);
+        line(c, 4, 13, 12, 21);
+        line(c, 20, 13, 12, 21);
+        break;
+      case PLUS:
+        line(c, 4, 12, 20, 12);
+        line(c, 12, 4, 12, 20);
+        break;
       case PHONE:
         c.drawRoundRect(5, 1.7f, 19, 22.3f, 3, 3, p);
         line(c, 10, 5, 14, 5);

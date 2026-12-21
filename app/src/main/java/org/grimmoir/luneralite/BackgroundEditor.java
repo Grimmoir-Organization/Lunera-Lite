@@ -22,7 +22,8 @@ final class BackgroundEditor {
 
   void backgroundOptions() {
     LinearLayout body = host.box(false);
-    Dialog d = host.sheet("Appearance", body);
+    ChoiceMenu menu = new ChoiceMenu(host, "Appearance", 260);
+    Dialog d = menu.actions(body);
     body.addView(
         host.item(
             "Custom image background",
@@ -66,7 +67,7 @@ final class BackgroundEditor {
                 host.wallpaper.invalidate();
               }));
     }
-    d.show();
+    menu.openNearTop();
   }
 
   void adjustment(LinearLayout panel, String name, int value, Pick action) {

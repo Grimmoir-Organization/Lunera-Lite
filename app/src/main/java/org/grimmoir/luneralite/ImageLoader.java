@@ -58,7 +58,7 @@ final class ImageLoader {
       v.setImageBitmap(art);
       return;
     }
-    v.setImageResource(R.drawable.moon);
+    v.setImageDrawable(new org.grimmoir.luneralite.ui.components.InitialArtwork(t.title));
     if (host.missing.contains(t.id) || host.images.isShutdown()) return;
     host.images.execute(
         () -> {
