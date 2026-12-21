@@ -8,6 +8,14 @@ Lunera Lite plays music stored on your phone. It opens directly to your library 
 
 **Updating from 1.1.0?** Install this full APK once. From Build 24, Lite uses a smaller matching patch when available and falls back to the full download if needed. See [publishing patches](docs/UPDATES.md#patch-releases-from-build-24).
 
+## Screenshots
+
+| All songs | Now playing | Settings |
+| :---: | :---: | :---: |
+| [![Song library with cover art and the mini player](docs/screenshots/all-songs.webp)](docs/screenshots/all-songs.webp) | [![Album art, playback controls, sleep timer and equalizer](docs/screenshots/now-playing.webp)](docs/screenshots/now-playing.webp) | [![Settings with software updates, backups and appearance options](docs/screenshots/settings.webp)](docs/screenshots/settings.webp) |
+
+These screenshots show Lite with a custom background. In 1.1.1, **Listening & app usage** is called **Listening Insights**.
+
 ## Start listening
 
 1. Install the APK and allow access to local audio. If you already use Lite, open **Settings → Software Update → Check for updates** and install over your current copy. Keep the app installed to preserve your data.
