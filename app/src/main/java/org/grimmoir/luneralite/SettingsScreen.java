@@ -122,7 +122,7 @@ final class SettingsScreen {
     Runnable showUpdates = host.updateScreen::software;
     settingsRow(p.block(), "Software Update", Glyph.UPDATE, host.BLUE, showUpdates);
     LinearLayout tools = p.block();
-    settingsRow(tools, "Listening & app usage", Glyph.CLOCK, host.PURPLE, this::usage);
+    settingsRow(tools, "Listening Insights", Glyph.EQUAL, host.PINK, this::usage);
     settingsRow(tools, "Backup & restore", Glyph.SHARE, host.BLUE, host.backupScreen::backup);
     settingsRow(tools, "Notifications", Glyph.BELL, host.RED, this::notificationSettings);
     LinearLayout design = p.block();
@@ -158,7 +158,7 @@ final class SettingsScreen {
             if (query.isEmpty()) return;
             String[] names = {
               "Software Update",
-              "Listening & app usage",
+              "Listening Insights",
               "Backup & restore",
               "Notifications",
               "Appearance",

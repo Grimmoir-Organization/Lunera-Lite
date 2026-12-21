@@ -27,6 +27,12 @@ final class UpdateScreen {
     Page p = host.new Page("What’s new");
     host.settingsScreen.identity(p);
     LinearLayout b = p.block();
+    host.heading(b, "Listening Insights");
+    host.note(
+        b,
+        "Explore your week, tap a day for listening time and browse recent songs, folders and"
+            + " artists. All data stays on this device unless you share a summary.");
+    b = p.block();
     host.heading(b, "Crimson Lunera");
     host.note(b, "A new crescent and music note mark Lite. Choose Crimson in Themes & colors.");
     b = p.block();
