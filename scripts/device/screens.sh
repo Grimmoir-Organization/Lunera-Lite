@@ -38,11 +38,17 @@ if [ "$TEST" = insights ] || [ "$TEST" = night ]; then
     shot "pulse$TEST"
     tap Today
     tap '7 days'
+    adb shell input tap 100 726
+    sleep 1
+    shot "day$TEST"
+    adb shell input swipe 360 965 360 310 400
+    sleep 1
     tap Folders
     shot "folder$TEST"
     tap Artists
     grep -q '3 recent songs' /tmp/view.xml
     tap Songs
+    grep -q "Unknown artist" /tmp/view.xml
     adb shell input swipe 360 965 360 310 400
     sleep 1
     shot "lower$TEST"
