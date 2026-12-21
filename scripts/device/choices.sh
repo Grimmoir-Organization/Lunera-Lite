@@ -8,36 +8,51 @@ if [ "$TEST" = destinations ]; then
   adb push /tmp/Check.wav /sdcard/Music/Albums/Focus.wav
   adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Music/Albums/Focus.wav
 fi
+if [ "$TEST" = sort ]; then
+  adb shell mkdir -p /sdcard/Music
+  adb push /tmp/Check.wav /sdcard/Music/Afterglow.wav
+  for name in Afterglow Bloom Daylight Eclipse Fragments Gold Horizon Indigo Jupiter Kaleidoscope Luna Moonrise Neon Orbit; do
+    if [ "$name" != Afterglow ]; then adb shell cp /sdcard/Music/Afterglow.wav "/sdcard/Music/$name.wav"; fi
+    adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Music/$name.wav"
+  done
+fi
 prepare_library
 tap Music
 if [ "$TEST" = destinations ]; then tap Albums; fi
 tap Apply
 if [ "$TEST" = sort ]; then
+  tap 'Afterglow(.wav)?'
+  adb shell input keyevent 127
+  sleep 1
   tap 'Sort by'
+  tap 'Date added'
+  tap 'Sort by'
+  tap Descending
   shot sort
-  tap 'Duration.*'
+  tap 'Play time'
   tap 'Sort by'
   shot duration
   tap 'Artist.*'
-  grep -E 'content-desc="Duration[^"]*"[^>]*selected="true"' /tmp/view.xml >/dev/null
+  grep -E 'text="Play time[^"]*"[^>]*selected="true"' /tmp/view.xml >/dev/null
   tap 'Sort by'
-  tap 'Recently added.*'
+  tap 'Date added'
   adb shell am force-stop "$PKG"
   adb shell am start -W -n "$PKG/org.grimmoir.luneralite.Library"
   sleep 3
   tap 'Sort by'
-  tap 'Title.*'
-  grep -E 'content-desc="Recently added[^"]*"[^>]*selected="true"' /tmp/view.xml >/dev/null
+  tap 'Name'
+  grep -E 'text="Date added[^"]*"[^>]*selected="true"' /tmp/view.xml >/dev/null
   tap Settings
   tap Appearance
   tap 'Themes & colors'
-  tap Light
+  tap Dark
   sleep 2
   tap 'Sort by'
-  shot light
-  tap Close
+  shot dark
+  back
 elif [ "$TEST" = destinations ]; then
   tap 'Song options'
+  shot actions
   tap 'Move to a folder'
   shot folder
   tap Albums

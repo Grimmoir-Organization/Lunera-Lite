@@ -10,7 +10,7 @@ import java.util.*;
 
 public final class Songs {
   public static final class Track {
-    public final long id, album;
+    public final long id, album, dateAdded;
     public final int duration;
     public String title, artist, albumName;
     public final String folder;
@@ -26,7 +26,9 @@ public final class Songs {
         int duration,
         String albumName,
         String fileName,
-        String mime) {
+        String mime,
+        long dateAdded) {
+      this.dateAdded = dateAdded;
       this.albumName = albumName;
       this.fileName = fileName;
       this.mime = mime;
@@ -54,7 +56,8 @@ public final class Songs {
       "duration",
       "album",
       "_display_name",
-      "mime_type"
+      "mime_type",
+      "date_added"
     };
     List<Track> songs = new ArrayList<>();
     try (Cursor c =
@@ -78,7 +81,8 @@ public final class Songs {
                 (int) Math.max(0, Math.min(Integer.MAX_VALUE, c.getLong(5))),
                 c.getString(6),
                 c.getString(7),
-                c.getString(8)));
+                c.getString(8),
+                c.getLong(9)));
       }
     }
     return songs;

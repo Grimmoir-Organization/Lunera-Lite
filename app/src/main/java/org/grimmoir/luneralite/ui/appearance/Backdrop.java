@@ -93,7 +93,7 @@ public final class Backdrop extends View {
     int w = getWidth(), h = getHeight();
     Bitmap b = crop.source;
     if (b == null) {
-      c.drawColor(light ? 0xfff3f4f8 : 0xff101117);
+      c.drawColor(light ? 0xfffafafa : 0xff100e12);
       return;
     }
     int bw = b.getWidth(), bh = b.getHeight();

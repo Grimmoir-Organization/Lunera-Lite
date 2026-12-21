@@ -106,7 +106,10 @@ final class SettingsScreen {
     LinearLayout titles = host.box(false);
     host.heading(titles, "Lunera Lite").setPadding(host.dp(12), 0, 0, 0);
     TextView version =
-        host.label(BuildConfig.VERSION_NAME + "   ·   Build " + Updates.BUILD + "   ·   Stable", 13, host.MUTED);
+        host.label(
+            BuildConfig.VERSION_NAME + "   ·   Build " + Updates.BUILD + "   ·   Stable",
+            13,
+            host.MUTED);
     version.setPadding(host.dp(12), host.dp(4), 0, 0);
     titles.addView(version);
     host.fill(row, titles);
@@ -240,7 +243,7 @@ final class SettingsScreen {
     host.note(p.body, "Accent color");
     LinearLayout accents = host.box(true);
     p.body.addView(accents);
-    for (int c : new int[] {0xffe63360, 0xff8356cd, 0xff2879cf, 0xff13885d, 0xffcc6715}) {
+    for (int c : new int[] {0xffbf123a, 0xff8356cd, 0xff2879cf, 0xff13885d, 0xffcc6715}) {
       TextView swatch =
           host.button(
               "",
@@ -249,7 +252,8 @@ final class SettingsScreen {
                 host.prefs.edit().putInt("accent", c).apply();
                 host.recreate();
               });
-      swatch.setContentDescription("Accent " + Integer.toHexString(c));
+      swatch.setContentDescription(
+          c == 0xffbf123a ? "Crimson" : "Accent " + Integer.toHexString(c));
       swatch.setBackground(host.shape(c, 26));
       host.fill(accents, swatch);
     }
