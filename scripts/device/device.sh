@@ -90,9 +90,8 @@ tap "Player options"
 tap "Play speed & pitch"
 tap Apply
 tap "Audio output"
-tap "Volume level"
 tap "Volume up"
-tap Done
+back
 tap "Sleep timer"
 tap Cancel
 tap Equalizer

@@ -17,12 +17,12 @@ final class Devices {
   final Library a;
   final AudioManager manager;
   final Handler main = new Handler(Looper.getMainLooper());
-  final LinearLayout routes, quality;
-  final LinearLayout line;
+  final LinearLayout routes;
+  LinearLayout quality;
   final TextView percent;
   final SeekBar volume;
   final Dialog sheet;
-  boolean expanded;
+
   int last = 1;
   final AudioDeviceCallback callback =
       new AudioDeviceCallback() {
@@ -73,81 +73,121 @@ final class Devices {
     a.gap(b, 12);
   }
 
-  final class Badge extends View {
-    final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Path edge = new Path();
-    final Glyph symbol;
+  private final TextView title, artist;
+  private final ImageView art;
+  private ClipDrawable fill;
+  private long songId = -1;
+  private static final int WHITE = 0xffffffff, SUB = 0xffc8c7cc, BASE = 0xff1d1c20;
+  private final Runnable changed;
 
-    Badge(int glyph) {
-      super(a);
-      ink.setColor((a.PINK & 0xffffff) | 0x38000000);
-      symbol = new Glyph(glyph, a.FG, a.dp(24));
-    }
-
-    protected void onSizeChanged(int w, int h, int oldW, int oldH) {
-      edge.reset();
-      for (int i = 0; i < 96; i++) {
-        double t = i * Math.PI / 48, radius = w * (.463 + .035 * Math.cos(8 * t));
-        float x = w / 2f + (float) (radius * Math.cos(t)),
-            y = h / 2f + (float) (radius * Math.sin(t));
-        if (i == 0) edge.moveTo(x, y);
-        else edge.lineTo(x, y);
-      }
-      edge.close();
-      int half = a.dp(12);
-      symbol.setBounds(w / 2 - half, h / 2 - half, w / 2 + half, h / 2 + half);
-    }
-
-    protected void onDraw(Canvas canvas) {
-      canvas.drawPath(edge, ink);
-      symbol.draw(canvas);
-    }
-  }
-
-  Devices(Library activity) {
+  Devices(Library activity, Runnable changed) {
     a = activity;
+    this.changed = changed;
     manager = (AudioManager) a.getSystemService(Context.AUDIO_SERVICE);
-    LinearLayout b = a.box(false);
-    sheet = surface(b);
-    heading(b, sheet::dismiss);
+    LinearLayout body = a.box(false);
+    sheet = surface(body);
+    sheet.setTitle("Audio devices");
     sheet.setVolumeControlStream(AudioManager.STREAM_MUSIC);
+    Window w = sheet.getWindow();
+    w.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+    w.setDimAmount(.12f);
+    Rect bounds = new Rect();
+    a.full.getWindow().getDecorView().getWindowVisibleDisplayFrame(bounds);
+    WindowManager.LayoutParams lp = w.getAttributes();
+    lp.width = Math.min(a.dp(310), Math.round(bounds.width() * .82f));
+    lp.y = a.dp(57);
+    w.setAttributes(lp);
+    ScrollView sc = (ScrollView) body.getParent();
+    GradientDrawable panel = a.shape(BASE, 30);
+    panel.setStroke(1, 0x42ffffff);
+    sc.setBackground(panel);
+    sc.setClipToOutline(true);
+    body.setPadding(a.dp(14), a.dp(14), a.dp(14), a.dp(5));
+    LinearLayout header = a.box(true);
+    art = new ImageView(a);
+    a.round(art, 9);
+    header.addView(art, a.dp(48), a.dp(48));
+    LinearLayout labels = a.box(false);
+    title = a.label("", 17, WHITE);
+    title.setTypeface(Typeface.create("sans-serif-medium", 0));
+    artist = a.label("", 15, SUB);
+    for (TextView t : new TextView[] {title, artist}) {
+      t.setPadding(a.dp(10), 0, 0, 0);
+      labels.addView(t);
+    }
+    a.fill(header, labels);
+    body.addView(header);
+    a.gap(body, 6);
     routes = a.box(false);
-    b.addView(routes);
-    line = a.box(true);
-    line.setVisibility(View.GONE);
-    line.addView(a.tool("Mute or restore", Glyph.QUIET, () -> set(a.level() > 0 ? 0 : last)));
-    volume = a.slider(0, this::set);
+    body.addView(routes);
+    a.gap(body, 8);
+    LinearLayout controls = a.box(false);
+    controls.setBackground(a.shape(0xff29282e, 22));
+    controls.setPadding(a.dp(12), 0, a.dp(12), a.dp(6));
+    LinearLayout label = a.box(true);
+    TextView mute = a.label("Volume", 14, WHITE);
+    mute.setCompoundDrawables(new Glyph(Glyph.VOLUME, WHITE, a.dp(20)), null, null, null);
+    mute.setCompoundDrawablePadding(a.dp(7));
+    mute.setContentDescription("Mute or restore");
+    mute.setPadding(a.dp(3), 0, 0, 0);
+    mute.setOnClickListener(v -> set(a.level() > 0 ? 0 : last));
+    a.fill(label, mute);
+    percent = a.label("", 14, WHITE);
+    percent.setTypeface(Typeface.DEFAULT_BOLD);
+    percent.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+    percent.setMinWidth(a.dp(55));
+    percent.setContentDescription("Volume up");
+    percent.setOnClickListener(v -> set(a.level() + 1));
+    label.addView(percent, -2, a.dp(44));
+    controls.addView(label);
+    volume = a.slider(0, this::set, true, WHITE);
     volume.setContentDescription("Media volume");
     volume.setMax(Math.max(1, manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)));
-    a.fill(line, volume);
-    line.addView(a.tool("Volume up", Glyph.VOLUME, () -> set(a.level() + 1)));
-    b.addView(line);
-    percent = a.label("", 13, a.FG);
-    percent.setGravity(Gravity.CENTER);
-    percent.setPadding(0, 0, a.dp(5), 0);
-    percent.setMinHeight(a.dp(48));
-    percent.setCompoundDrawables(new Glyph(Glyph.VOLUME, a.FG, a.dp(15)), null, null, null);
-    percent.setCompoundDrawablePadding(a.dp(4));
-    percent.setOnClickListener(
-        v -> line.setVisibility(line.getVisibility() == View.GONE ? View.VISIBLE : View.GONE));
-    a.gap(b, 22);
-    TextView q = a.label("Audio quality", 16, a.FG);
-    q.setPadding(0, 0, 0, 0);
-    q.setTypeface(Typeface.DEFAULT_BOLD);
-    b.addView(q);
-    a.gap(b, 16);
+    controls.addView(volume);
+    body.addView(controls);
+    TextView more = a.label("Audio options…", 15, SUB);
+    more.setPadding(a.dp(15), 0, 0, 0);
+    more.setMinHeight(a.dp(46));
+    more.setOnClickListener(v -> more());
+    body.addView(more);
+  }
+
+  private void more() {
+    LinearLayout body = a.box(false);
+    Dialog dialog = surface(body);
+    heading(body, dialog::dismiss);
+    body.addView(a.label("Audio quality", 16, a.FG));
     quality = a.box(true);
-    GradientDrawable border = a.shape(a.CARD, 24);
-    border.setStroke(a.dp(1), a.MUTED);
-    quality.setBackground(border);
+    quality.setBackground(a.shape(a.SOFT, 24));
     quality.setClipToOutline(true);
-    b.addView(quality);
+    body.addView(quality);
     options();
-    a.gap(b, 24);
-    LinearLayout actions = a.box(true);
-    actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-    actions.addView(a.confirm("Done", sheet::dismiss));
-    b.addView(actions);
+    a.gap(body, 12);
+    body.addView(
+        a.item(
+            "Bluetooth settings",
+            Glyph.AIR,
+            () -> a.launch(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))));
+    body.addView(
+        a.item(
+            "Sound settings",
+            Glyph.VOLUME,
+            () -> a.launch(new Intent(Settings.ACTION_SOUND_SETTINGS))));
+    dialog.show();
+  }
+
+  void track() {
+    org.grimmoir.luneralite.data.Songs.Track t = a.audio == null ? null : a.audio.current();
+    if (t == null) {
+      sheet.dismiss();
+      return;
+    }
+    title.setText(t.title);
+    artist.setText(t.artist);
+    if (songId != t.id) {
+      songId = t.id;
+      a.imageLoader.thumb(art, t);
+    }
   }
 
   void show() {
@@ -158,6 +198,7 @@ final class Devices {
           main.removeCallbacksAndMessages(null);
         });
     sheet.show();
+    track();
     sync();
     refresh();
     manager.registerAudioDeviceCallback(callback, main);
@@ -178,7 +219,7 @@ final class Devices {
     if (level > 0) last = level;
     if (!volume.isPressed()) volume.setProgress(level);
     percent.setText((100 * level / volume.getMax()) + "%");
-    percent.setContentDescription("Volume level");
+    if (fill != null) fill.setLevel(10000 * level / volume.getMax());
   }
 
   void options() {
@@ -211,15 +252,15 @@ final class Devices {
     }
   }
 
-  String key(AudioDeviceInfo d) {
+  static String key(AudioDeviceInfo d) {
     return "device." + d.getType() + "." + d.getProductName();
   }
 
-  String name(AudioDeviceInfo d) {
+  static String name(Library a, AudioDeviceInfo d) {
     String value;
     switch (d.getType()) {
       case 2:
-        value = "This phone";
+        value = "Phone speaker";
         break;
       case 3:
       case 4:
@@ -235,113 +276,134 @@ final class Devices {
     return a.prefs.getString(key(d), value);
   }
 
+  static int icon(AudioDeviceInfo device) {
+    switch (device.getType()) {
+      case 2:
+        return Glyph.SPEAKER;
+      case 3:
+      case 4:
+      case 22:
+        return Glyph.HEADSET;
+      case 8:
+      case 26:
+        return Glyph.BUDS;
+      default:
+        return Glyph.AIR;
+    }
+  }
+
+  static List<AudioDeviceInfo> outputs(AudioManager manager) {
+    List<AudioDeviceInfo> list = new ArrayList<>();
+    for (AudioDeviceInfo d : manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+      switch (d.getType()) {
+        case 2:
+          list.add(0, d);
+          break;
+        case 3:
+        case 4:
+        case 8:
+        case 9:
+        case 11:
+        case 12:
+        case 22:
+        case 23:
+        case 26:
+        case 27:
+        case 29:
+        case 30:
+          list.add(d);
+          break;
+      }
+    }
+    return list;
+  }
+
+  static AudioDeviceInfo current(Library a, AudioManager manager) {
+    Playback p = a.audio;
+    if (Build.VERSION.SDK_INT >= 28 && p != null && p.player != null) {
+      try {
+        AudioDeviceInfo actual = p.player.getRoutedDevice();
+        if (actual != null) return actual;
+      } catch (RuntimeException ignored) {
+      }
+    }
+    List<AudioDeviceInfo> list = outputs(manager);
+    if (p != null && p.preferred != null)
+      for (AudioDeviceInfo d : list) if (d.getId() == p.preferred.getId()) return d;
+    if (list.size() == 1) return list.get(0);
+    for (AudioDeviceInfo d : list) {
+      int type = d.getType();
+      if (type == 8 && manager.isBluetoothA2dpOn()
+          || (type == 3 || type == 4) && manager.isWiredHeadsetOn()) return d;
+    }
+    return null;
+  }
+
+  private void choose(AudioDeviceInfo device) {
+    if (Build.VERSION.SDK_INT >= 28 && a.audio != null && a.audio.route(device)) {
+      refresh();
+      main.postDelayed(changed, 400);
+      return;
+    }
+    if (device == null) {
+      a.toast("Android selects the output automatically");
+      return;
+    }
+    int type = device.getType();
+    boolean wireless = type == 8 || type == 23 || type == 26 || type == 27 || type == 30;
+    a.launch(
+        new Intent(wireless ? Settings.ACTION_BLUETOOTH_SETTINGS : Settings.ACTION_SOUND_SETTINGS));
+  }
+
+  private void route(AudioDeviceInfo device, boolean selected) {
+    int color = selected ? 0xff121115 : WHITE;
+    int glyph = device == null ? Glyph.VOLUME : a.prefs.getInt(key(device) + ".icon", icon(device));
+    TextView row = a.label(device == null ? "Automatic" : name(a, device), 17, color);
+    row.setTypeface(Typeface.create("sans-serif-medium", 0));
+    row.setSelected(selected);
+    row.setCompoundDrawables(
+        new Glyph(glyph, color, a.dp(21)),
+        null,
+        selected ? new Glyph(Glyph.CHECK, color, a.dp(20)) : null,
+        null);
+    row.setCompoundDrawablePadding(a.dp(9));
+    row.setPadding(a.dp(15), 0, a.dp(15), 0);
+    row.setMinHeight(a.dp(48));
+    if (selected) {
+      fill = new ClipDrawable(new ColorDrawable(WHITE), Gravity.LEFT, ClipDrawable.HORIZONTAL);
+      row.setBackground(new LayerDrawable(new Drawable[] {a.shape(0xffaaa9ae, 28), fill}));
+      row.setOutlineProvider(
+          new ViewOutlineProvider() {
+            public void getOutline(View v, Outline o) {
+              o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), a.dp(28));
+            }
+          });
+      row.setClipToOutline(true);
+    } else row.setBackground(a.shape(0xff39383d, 28));
+    row.setOnClickListener(v -> choose(device));
+    if (device != null)
+      row.setOnLongClickListener(
+          v -> {
+            edit(device);
+            return true;
+          });
+    a.gap(routes, 8);
+    routes.addView(row);
+  }
+
   void refresh() {
     if (!sheet.isShowing()) return;
     routes.removeAllViews();
+    List<AudioDeviceInfo> devices = outputs(manager);
+    AudioDeviceInfo preferred = a.audio == null ? null : a.audio.preferred;
+    boolean found = false;
+    for (AudioDeviceInfo d : devices)
+      if (preferred != null && d.getId() == preferred.getId()) found = true;
+    if (preferred != null && !found) a.audio.route(null);
+    route(null, !found);
+    for (AudioDeviceInfo d : devices) route(d, found && d.getId() == preferred.getId());
     sync();
-    ArrayList<AudioDeviceInfo> list = new ArrayList<>();
-    AudioDeviceInfo active = null;
-    Playback p = a.audio;
-    if (Build.VERSION.SDK_INT >= 28 && p != null) {
-      try {
-        if (p.player != null) active = p.player.getRoutedDevice();
-      } catch (IllegalStateException ignored) {
-      }
-      if (active == null) active = p.preferred;
-    }
-    for (AudioDeviceInfo device : manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
-      int type = device.getType();
-      if (type == 2) list.add(0, device);
-      else if (type == 3 || type == 4 || type == 8 || type == 9 || type == 11 || type == 12
-          || type == 22 || type == 23 || type == 26 || type == 27) list.add(device);
-    }
-    if (list.isEmpty()) {
-      routes.addView(a.button("Retry", 15, this::refresh));
-      return;
-    }
-    AudioDeviceInfo current = list.get(0);
-    for (AudioDeviceInfo d : list) {
-      if (active != null && active.getId() == d.getId()) {
-        current = d;
-        break;
-      }
-      if (active == null && d.getType() != 2) {
-        current = d;
-        if (d.getType() == 8 && manager.isBluetoothA2dpOn()) break;
-      }
-    }
-    final AudioDeviceInfo selected = current;
-    LinearLayout row = a.box(true), pill = a.box(true);
-    pill.setBackground(a.shape((a.PINK & 0xffffff) | 0x32000000, 60));
-    pill.setPadding(a.dp(10), a.dp(12), a.dp(8), a.dp(12));
-    boolean tight = a.getResources().getConfiguration().screenWidthDp < 360 || list.size() > 1;
-    int size = a.dp(tight ? 40 : 52);
-    pill.addView(
-        new Badge(
-            a.prefs.getInt(
-                key(selected) + ".icon", selected.getType() == 2 ? Glyph.PHONE : Glyph.AIR)),
-        size,
-        size);
-    LinearLayout info = a.box(false);
-    info.setPadding(a.dp(tight ? 6 : 12), 0, 0, 0);
-    TextView title = a.label(name(selected), tight ? 14 : 16, a.FG);
-    title.setPadding(0, 0, 0, 0);
-    title.setTypeface(Typeface.DEFAULT_BOLD);
-    info.addView(title);
-    a.gap(info, 4);
-    TextView status = a.label("Connected", 11, a.FG);
-    status.setBackground(a.shape(a.SOFT, 16));
-    status.setPadding(a.dp(8), a.dp(4), a.dp(8), a.dp(4));
-    info.addView(status, -2, -2);
-    a.fill(pill, info);
-    pill.setOnLongClickListener(
-        v -> {
-          edit(selected);
-          return true;
-        });
-    if (percent.getParent() != null) ((ViewGroup) percent.getParent()).removeView(percent);
-    pill.setOnClickListener(v -> percent.performClick());
-    pill.addView(percent);
-    a.fill(row, pill);
-    if (list.size() > 1) {
-      TextView expand =
-          a.circle(
-              "Choose device",
-              Glyph.DOWN,
-              () -> {
-                expanded = !expanded;
-                refresh();
-              });
-      expand.setRotation(expanded ? 180 : 0);
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(a.dp(44), a.dp(44));
-      lp.leftMargin = a.dp(8);
-      row.addView(expand, lp);
-    }
-    routes.addView(row);
-    if (expanded)
-      for (AudioDeviceInfo d : list) {
-        TextView v =
-            a.item(
-                name(d),
-                d == selected ? Glyph.CHECK : Glyph.AIR,
-                () -> {
-                  if (p != null && p.route(d)) {
-                    expanded = false;
-                    main.postDelayed(this::refresh, 400);
-                  } else
-                    a.launch(
-                        new Intent(
-                            d.getType() == 8
-                                ? Settings.ACTION_BLUETOOTH_SETTINGS
-                                : Settings.ACTION_SOUND_SETTINGS));
-                });
-        v.setOnLongClickListener(
-            x -> {
-              edit(d);
-              return true;
-            });
-        routes.addView(v);
-      }
+    changed.run();
   }
 
   void edit(AudioDeviceInfo d) {
@@ -353,7 +415,7 @@ final class Devices {
     EditText field = new EditText(a);
     field.setSingleLine(true);
     field.setTextColor(a.FG);
-    field.setText(name(d));
+    field.setText(name(a, d));
     b.addView(field);
     EditText search = new EditText(a);
     search.setHint("Search");
@@ -375,7 +437,7 @@ final class Devices {
     String[] names = {
       "Phone", "Headset", "Wireless", "Speaker", "Play", "Music", "Heart", "Moon", "Studio"
     };
-    int[] picked = {a.prefs.getInt(key(d) + ".icon", d.getType() == 2 ? Glyph.PHONE : Glyph.AIR)};
+    int[] picked = {a.prefs.getInt(key(d) + ".icon", icon(d))};
     LinearLayout grid = a.box(false);
     b.addView(grid);
     Runnable render =

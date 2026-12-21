@@ -1028,7 +1028,11 @@ public final class Library extends Activity {
   }
 
   SeekBar slider(int value, Pick changed, boolean media) {
-    SeekBar v = new LuneraSlider(this, media ? FG : PINK, media);
+    return slider(value, changed, media, media ? FG : PINK);
+  }
+
+  SeekBar slider(int value, Pick changed, boolean media, int tint) {
+    SeekBar v = new LuneraSlider(this, tint, media);
     v.setMax(100);
     v.setProgress(value);
     v.setOnSeekBarChangeListener(
