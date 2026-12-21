@@ -51,7 +51,9 @@ public class Glyph extends Drawable {
       HEADSET = 43,
       ARROW_UP = 44,
       ARROW_DOWN = 45,
-      PLUS = 46;
+      PLUS = 46,
+      SPEAKER = 47,
+      BUDS = 48;
   final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
   final int kind, intrinsic;
 
@@ -97,6 +99,17 @@ public class Glyph extends Drawable {
       case PLUS:
         line(c, 4, 12, 20, 12);
         line(c, 12, 4, 12, 20);
+        break;
+      case SPEAKER:
+        c.drawRoundRect(5, 2, 19, 22, 3, 3, p);
+        c.drawCircle(12, 7, 1.25f, p);
+        c.drawCircle(12, 15, 3.3f, p);
+        break;
+      case BUDS:
+        c.drawCircle(6, 7, 4, p);
+        c.drawCircle(18, 7, 4, p);
+        line(c, 8, 11, 8, 21);
+        line(c, 16, 11, 16, 21);
         break;
       case PHONE:
         c.drawRoundRect(5, 1.7f, 19, 22.3f, 3, 3, p);

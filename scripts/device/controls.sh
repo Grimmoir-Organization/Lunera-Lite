@@ -1,6 +1,7 @@
 set -euo pipefail
 source scripts/device/fixtures.sh
 adb install -g app.apk
+if [ "${TEST:-}" = compact ]; then adb shell wm size 640x1136; adb shell wm density 320; fi
 prepare_library
 tap Music
 tap Apply
@@ -16,17 +17,24 @@ shot seek
 tap 'Audio output'
 if grep -q 'Media volume' /tmp/view.xml;then exit 1;fi
 shot devices
-tap "Volume level"
+tap Automatic
+grep -q 'Media volume' /tmp/view.xml
+grep -q 'Phone speaker' /tmp/view.xml
+adb shell input keyevent 24
+sleep 1
 tap 'Volume up'
 gesture drag 'Media volume'
 shot volume
+tap 'Audio options…'
+shot options
 tap High
 if grep -q 'Edit device' /tmp/view.xml;then exit 1;fi
-gesture hold 'This phone'
+tap Done
+gesture hold 'Phone speaker'
 shot editor
 tap Music
 tap Done
-tap Done
+adb shell input keyevent 4
 tap 'Sleep timer'
 shot timer
 tap 'Finish the song after the timer'

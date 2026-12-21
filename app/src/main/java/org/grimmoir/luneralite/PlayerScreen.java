@@ -6,6 +6,7 @@ import android.app.*;
 import android.content.*;
 import android.graphics.*;
 import android.graphics.drawable.*;
+import android.media.*;
 import android.os.*;
 import android.view.*;
 import android.widget.*;
@@ -18,6 +19,31 @@ import org.grimmoir.luneralite.ui.components.Glyph;
 
 final class PlayerScreen {
   private final Library host;
+  private TextView outputLabel;
+  private Devices devices;
+  private final AudioDeviceCallback outputs =
+      new AudioDeviceCallback() {
+        public void onAudioDevicesAdded(AudioDeviceInfo[] added) {
+          updateOutput();
+        }
+
+        public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) {
+          updateOutput();
+        }
+      };
+
+  private AudioManager manager() {
+    return (AudioManager) host.getSystemService(Context.AUDIO_SERVICE);
+  }
+
+  private void updateOutput() {
+    if (outputLabel == null) return;
+    AudioDeviceInfo d = Devices.current(host, manager());
+    String name = d == null ? "Automatic" : Devices.name(host, d);
+    int icon = d == null ? Glyph.AIR : host.prefs.getInt(Devices.key(d) + ".icon", Devices.icon(d));
+    outputLabel.setText(name);
+    outputLabel.setCompoundDrawables(null, new Glyph(icon, host.FG, host.dp(21)), null, null);
+  }
 
   PlayerScreen(Library host) {
     this.host = host;
@@ -46,6 +72,8 @@ final class PlayerScreen {
     host.imageLoader.thumb(host.miniCover, t);
     host.icon(host.toggle, host.audio.playing ? Glyph.PAUSE : Glyph.PLAY, host.FG);
     if (host.full != null && host.full.isShowing()) {
+      if (devices != null && devices.sheet.isShowing()) devices.track();
+      updateOutput();
       host.imageLoader.loadCover(t);
       host.ticker(host.fullTitle, t.title);
       host.ticker(host.artist, t.artist);
@@ -260,6 +288,9 @@ final class PlayerScreen {
     soundControls(l);
     host.full.setOnDismissListener(
         d -> {
+          manager().unregisterAudioDeviceCallback(outputs);
+          outputLabel = null;
+          if (devices != null) devices.sheet.dismiss();
           host.timerText = null;
           host.bar.removeCallbacks(host.pulse);
           host.cover.setImageDrawable(null);
@@ -267,6 +298,7 @@ final class PlayerScreen {
           host.artGeneration++;
         });
     host.full.show();
+    manager().registerAudioDeviceCallback(outputs, null);
     updatePlayer();
   }
 
@@ -427,14 +459,22 @@ final class PlayerScreen {
     if (host.prefs.getBoolean("showOptions", true)) l.addView(actions);
     LinearLayout footer = host.box(true);
     host.fill(footer, host.transport("Lyrics", Glyph.QUOTE, 22, this::lyrics));
-    host.fill(footer, host.transport("Audio output", Glyph.AIR, 23, this::output));
+    outputLabel = host.label("", 11, host.FG);
+    outputLabel.setGravity(Gravity.CENTER);
+    outputLabel.setPadding(0, host.dp(3), 0, host.dp(3));
+    outputLabel.setMinHeight(host.dp(48));
+    outputLabel.setCompoundDrawablePadding(host.dp(3));
+    outputLabel.setContentDescription("Audio output");
+    outputLabel.setOnClickListener(v -> output());
+    host.fill(footer, outputLabel);
     host.fill(footer, host.transport("Queue", Glyph.LIST, 22, this::queue));
     l.addView(footer);
     updateOptions();
   }
 
   void output() {
-    new Devices(host).show();
+    devices = new Devices(host, this::updateOutput);
+    devices.show();
   }
 
   void tempo() {

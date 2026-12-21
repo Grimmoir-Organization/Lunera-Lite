@@ -1,5 +1,13 @@
 # Stable release verification
 
+## 1.1.1 · Build 24
+
+The compact APK is 140,389 bytes. SHA-256 is `928e5e342606bb581a7b2111704fa1e9da31f775c64a5181e44e9871d7c93a19`. Package and release signing identity are unchanged.
+
+[Android 6 verification](https://github.com/Grimmoir-Organization/Lunera-Lite/actions/runs/50781596728) includes the signed upgrade from Build 22. Separate disposable builds exercise the updater on Android 6 with local release responses. The version-only test from 24 to 25 installed using a 20,393-byte patch for a 140,381-byte target without fetching the full APK. A corrupted patch triggered full download and installation. Playback succeeded after both updates. Real savings depend on the changes, compression and transfer encoding.
+
+Run `bash scripts/check_patch.sh old.apk new.apk` to verify a reconstructible pair and rejection of a wrong source, truncated payload, incorrect source and target codes, and mismatched target digest. Run the patch and fallback jobs for installer testing.
+
 ## 1.1.0 · Build 22
 
 The signed APK is 136,317 bytes and retains the Build 18 certificate, package ID and Android 6 minimum. Its SHA-256 is `d2eaa338ede41782fa200c9359d18bd4fe1a9dd6222a0e817c4680de2f20da38`.
