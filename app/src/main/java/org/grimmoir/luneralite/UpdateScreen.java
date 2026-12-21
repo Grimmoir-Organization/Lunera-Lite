@@ -27,31 +27,12 @@ final class UpdateScreen {
     Page p = host.new Page("What’s new");
     host.settingsScreen.identity(p);
     LinearLayout b = p.block();
-    host.heading(b, "Listening Insights");
+    host.heading(b, "Audio devices");
     host.note(
         b,
-        "See listening time for today, the past seven days or all time. Tap a day to see its total."
-            + " Browse recent songs, folders and artists, or share a listening summary.");
-    b = p.block();
-    host.heading(b, "Crimson design");
-    host.note(
-        b,
-        "A new crescent logo, compact song rows and initials for missing artwork make the library"
-            + " easier to scan. Tap the page title to search.");
-    b = p.block();
-    host.heading(b, "Quick menus");
-    host.note(
-        b,
-        "Open the sliders to sort by name, artist, date added or play time. Tap Descending to"
-            + " reverse the order. Song actions, playlists, queues and folder choices now open in"
-            + " floating menus.");
-    b = p.block();
-    host.heading(b, "Bug fixes");
-    host.note(
-        b,
-        "Date added now uses the Android media library’s added date instead of the track ID. Lite"
-            + " remembers the sort direction for each tab. Rounded menus have clearer edges in"
-            + " light mode.");
+        "Tap the device below the player to see the current song, connected outputs and volume."
+            + " Open Audio options for sound and Bluetooth settings. On older phones Android"
+            + " controls routing.");
     if (installed) {
       p.dialog.setCancelable(false);
       p.host.getChildAt(0).setVisibility(View.GONE);
