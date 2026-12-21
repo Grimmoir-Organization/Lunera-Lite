@@ -1,10 +1,12 @@
 # Lunera Lite
 
-**1.1.0 Stable** · Build 22 · Android 6.0+ · 136 KB
+**1.1.1 Stable** · Build 24 · Android 6.0+ · 140 KB
 
 Lunera Lite plays music stored on your phone. It opens directly to your library and uses native Android controls for playback. Songs, playlists and listening history stay on your device. The app connects to GitHub for software updates.
 
-[Download the signed APK](https://github.com/Grimmoir-Organization/Lunera-Lite/releases/latest/download/Lunera-Lite-1.1.0.apk) · [Release notes](CHANGELOG.md) · [Checksums](https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.1.0-build.22/SHA256SUMS.txt)
+[Download the signed APK](https://github.com/Grimmoir-Organization/Lunera-Lite/releases/latest/download/Lunera-Lite-1.1.1.apk) · [Release notes](CHANGELOG.md) · [Checksums](https://github.com/Grimmoir-Organization/Lunera-Lite/releases/download/v1.1.1-build.24/SHA256SUMS.txt)
+
+**Updating from 1.1.0?** Install this full APK once. From Build 24, Lite uses a smaller matching patch when available and falls back to the full download if needed. See [publishing patches](docs/UPDATES.md#patch-releases-from-build-24).
 
 ## Start listening
 

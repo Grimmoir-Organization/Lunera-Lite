@@ -1,0 +1,54 @@
+name: Publish Lunera Lite 1.1.1
+on:
+  push:
+    branches: [marshmallow-check]
+    paths: ['.github/workflows/publish24.yml']
+permissions:
+  contents: read
+env:
+  GH_REPO: Grimmoir-Organization/Lunera-Lite
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  publish:
+    if: github.repository == 'Grimmoir-Organization/Lunera-Lite'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    env:
+      APK: Lunera-Lite-1.1.1.apk
+      SOURCE: d7528caa9a0a046bbef03c928e31cd663ea8ba57
+      TAG: v1.1.1-build.24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -euo pipefail
+          api="repos/$GH_REPO"
+          test "$(gh api "$api/git/ref/heads/main" --jq .object.sha)" = "$SOURCE"
+          bash payload.sh
+          gh api "$api/contents/24.apk?ref=lite-updates" --jq .content | base64 -d | cmp - app.apk
+          mv app.apk "$APK"
+          sha256sum "$APK" > SHA256SUMS.txt
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" "$APK" SHA256SUMS.txt changelog.json --target "$SOURCE" --latest --title "Lunera Lite 1.1.1 Stable" --notes-file stable-notes.md
+          fi
+          mkdir check
+          gh release download "$TAG" -p "$APK" -D check
+          (cd check && sha256sum -c ../SHA256SUMS.txt)
+          test "$(gh api "$api/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
+  ota:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the live in-app upgrade from 1.1.0 on Android 6
+        run: |
+          set -euo pipefail
+          export API=23 ABI=x86
+          source scripts/device/boot.sh
+          bash ota.sh
