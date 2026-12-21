@@ -18,6 +18,6 @@ Pure Java checks are in [app/src/test](../app/src/test). [Device scripts](../scr
 
 ## Choice menus
 
-[ChoiceSheet](../app/src/main/java/org/grimmoir/luneralite/ChoiceSheet.java) provides a sort grid and a recycled list for playlist, folder and queue destinations. Library reads and saves the sort index per tab. CollectionScreen and TrackActions supply destination names and selection callbacks. The create button occupies index zero for Playlists and Add to a queue. Saved queues and folders start directly at the first destination.
+[ChoiceMenu](../app/src/main/java/org/grimmoir/luneralite/ChoiceMenu.java) provides an anchored sort list with direction controls and a recycled list for playlist, folder and queue destinations. Library reads and saves the sort index and direction per tab. CollectionScreen and TrackActions supply destination names and selection callbacks. The create button occupies index zero for Playlists and Add to a queue. Saved queues and folders start directly at the first destination.
 
 Run the sort, destinations and queues jobs in the Android 6 workflow to exercise selection persistence, light mode, playlist counts, folder confirmation and saved queue playback.

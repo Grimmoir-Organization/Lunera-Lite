@@ -27,14 +27,20 @@ final class UpdateScreen {
     Page p = host.new Page("What’s new");
     host.settingsScreen.identity(p);
     LinearLayout b = p.block();
-    host.heading(b, "See the current sort");
-    host.note(b, "Sort by now marks your selection and explains the order before you tap.");
+    host.heading(b, "Crimson Lunera");
+    host.note(b, "A new crescent and music note mark Lite. Choose Crimson in Themes & colors.");
     b = p.block();
-    host.heading(b, "Playlists and queues");
-    host.note(b, "Find the create action at the top and see how many tracks each collection holds.");
+    host.heading(b, "Sort from your library");
+    host.note(
+        b,
+        "Tap the sliders next to the song count. Choose Name, Artist, Date added or Play time. Tap"
+            + " Descending to reverse the order.");
     b = p.block();
-    host.heading(b, "Move to a folder");
-    host.note(b, "Compare folder names and paths before choosing where to move a song.");
+    host.heading(b, "Quick menus");
+    host.note(
+        b,
+        "Tap the library title to search. Song, playlist, queue and folder choices open in compact"
+            + " menus.");
     if (installed) {
       p.dialog.setCancelable(false);
       p.host.getChildAt(0).setVisibility(View.GONE);
